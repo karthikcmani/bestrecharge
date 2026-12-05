@@ -13,6 +13,7 @@ import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
 import com.bestrecharge.app.data.local.entities.SimProfileEntity;
 import com.bestrecharge.app.data.repository.RechargeRepository;
 import com.bestrecharge.app.data.repository.SimRepository;
+import com.bestrecharge.app.data.repository.UserPreferenceRepository;
 import com.bestrecharge.app.engine.RechargePreference;
 import com.bestrecharge.app.engine.RecommendationEngine;
 import com.bestrecharge.app.engine.UserPreferences;
@@ -23,31 +24,33 @@ public class HomeViewModel extends AndroidViewModel {
 
     private final SimRepository simRepository;
     private final RechargeRepository rechargeRepository;
+    private final UserPreferenceRepository preferenceRepository;
 
     private final MutableLiveData<RechargePreference> rechargePreferenceLiveData = new MutableLiveData<>();
     private final MediatorLiveData<RecommendationEngine.RecommendationResult> recommendationResultLiveData = new MediatorLiveData<>();
 
     private List<RechargePlanEntity> cachedPlans;
     private List<OfferEntity> cachedOffers;
+    private UserPreferences cachedUserPrefs = new UserPreferences();
 
     public HomeViewModel(@NonNull Application application) {
         super(application);
         this.simRepository = new SimRepository(application);
         this.rechargeRepository = new RechargeRepository(application);
+        this.preferenceRepository = new UserPreferenceRepository(application);
 
-        // Initial default preference
         rechargePreferenceLiveData.setValue(new RechargePreference(
                 RechargePreference.DataAllowance.ANY, 0, 0,
                 RechargePreference.RankingPriority.BEST_OVERALL_VALUE, "VI"
         ));
 
-        // Setup reactive mediator pipeline
         setupRecommendationPipeline();
     }
 
     private void setupRecommendationPipeline() {
         LiveData<List<RechargePlanEntity>> plansSource = rechargeRepository.getAllPlans();
         LiveData<List<OfferEntity>> offersSource = rechargeRepository.getAllOffers();
+        LiveData<UserPreferences> userPrefsSource = preferenceRepository.getUserPreferencesLiveData();
 
         recommendationResultLiveData.addSource(plansSource, plans -> {
             this.cachedPlans = plans;
@@ -59,9 +62,14 @@ public class HomeViewModel extends AndroidViewModel {
             recalculateRecommendations();
         });
 
-        recommendationResultLiveData.addSource(rechargePreferenceLiveData, pref -> {
-            recalculateRecommendations();
+        recommendationResultLiveData.addSource(userPrefsSource, prefs -> {
+            if (prefs != null) {
+                this.cachedUserPrefs = prefs;
+                recalculateRecommendations();
+            }
         });
+
+        recommendationResultLiveData.addSource(rechargePreferenceLiveData, pref -> recalculateRecommendations());
     }
 
     public void recalculateRecommendations() {
@@ -71,9 +79,8 @@ public class HomeViewModel extends AndroidViewModel {
             currentPref = new RechargePreference();
         }
 
-        UserPreferences userPrefs = new UserPreferences();
         RecommendationEngine.RecommendationResult result = RecommendationEngine.evaluateAndRank(
-                cachedPlans, cachedOffers, userPrefs, currentPref
+                cachedPlans, cachedOffers, cachedUserPrefs, currentPref
         );
         recommendationResultLiveData.postValue(result);
     }
@@ -95,7 +102,9 @@ public class HomeViewModel extends AndroidViewModel {
     public void setOperator(String operatorCode) {
         RechargePreference cur = rechargePreferenceLiveData.getValue();
         if (cur == null) cur = new RechargePreference();
-        cur.operatorCode = operatorCode != null ? operatorCode.toUpperCase() : "VI";
+        String normalized = (operatorCode != null && !"UNKNOWN".equalsIgnoreCase(operatorCode))
+                ? operatorCode.toUpperCase() : "VI";
+        cur.operatorCode = normalized;
         rechargePreferenceLiveData.setValue(cur);
     }
 

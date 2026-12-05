@@ -19,7 +19,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="Enter any number, select provider and circle to calculate the best deals."
+        android:text="Enter your 10-digit number and confirm operator/circle (MNP-safe)."
         android:textColor="@color/on_surface_muted"
         android:textSize="12sp" />
 
@@ -29,10 +29,10 @@
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="14dp"
         android:hint="Mobile Number"
         app:endIconMode="clear_text"
-        app:helperText="Enter 10-digit prepaid/postpaid mobile number"
+        app:helperText="10-digit mobile number"
         app:prefixText="+91 ">
 
         <com.google.android.material.textfield.TextInputEditText
@@ -47,8 +47,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:text="Select Telecom Operator"
+        android:layout_marginTop="12dp"
+        android:text="Telecom Operator (Verify if ported via MNP)"
         android:textColor="@color/primary"
         android:textSize="13sp"
         android:textStyle="bold" />
@@ -57,7 +57,7 @@
         android:id="@+id/rg_dialog_operators"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
         <RadioButton
@@ -90,11 +90,35 @@
             android:text="BSNL" />
     </RadioGroup>
 
+    <!-- Account Type: Prepaid vs Postpaid -->
+    <RadioGroup
+        android:id="@+id/rg_dialog_account_type"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <RadioButton
+            android:id="@+id/rb_dialog_prepaid"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:checked="true"
+            android:text="Prepaid" />
+
+        <RadioButton
+            android:id="@+id/rb_dialog_postpaid"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Postpaid" />
+    </RadioGroup>
+
     <!-- Circle Selection -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:text="Telecom Circle"
         android:textColor="@color/primary"
         android:textSize="13sp"
@@ -103,17 +127,16 @@
     <Spinner
         android:id="@+id/spinner_dialog_circle"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="46dp"
         android:layout_marginTop="6dp"
-        android:background="@drawable/ic_check_circle"
-        android:backgroundTint="@color/surface_variant"
+        android:background="@color/surface_variant"
         android:paddingHorizontal="12dp" />
 
     <!-- Action Buttons -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="18dp"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
@@ -131,7 +154,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:backgroundTint="@color/primary"
-            android:text="Apply &amp; Compare" />
+            android:text="Save &amp; Compare" />
     </LinearLayout>
 
 </LinearLayout>

@@ -18,21 +18,21 @@
             android:elevation="2dp"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="12dp">
+            android:paddingTop="14dp"
+            android:paddingBottom="10dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Recharge Plan Discovery"
-                android:textColor="@color/primary"
+                android:textColor="@color/on_surface"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Compare unlimited, daily data and annual plans across telecom operators"
+                android:text="Filter, search &amp; sort plans across telecom operators"
                 android:textColor="@color/on_surface_muted"
                 android:textSize="12sp" />
 
@@ -45,15 +45,15 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="6dp">
+                android:paddingVertical="4dp">
 
                 <TextView
                     android:id="@+id/tv_compare_active_sim"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Checking for: Vi (+91 98478 37607)"
-                    android:textColor="@color/primary"
+                    android:text="Checking active SIM..."
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -61,16 +61,47 @@
                     android:id="@+id/btn_compare_change_number"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:text="Change Number"
-                    android:textSize="11sp" />
+                    android:layout_height="wrap_content"
+                    android:minHeight="36dp"
+                    android:text="Change"
+                    android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Operator Filter Chips -->
+            <!-- Search + Sort row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/et_compare_search"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@color/surface_variant"
+                    android:hint="Search MRP, days, GB, OTT..."
+                    android:paddingHorizontal="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/on_surface"
+                    android:textColorHint="@color/on_surface_muted"
+                    android:textSize="13sp" />
+
+                <Spinner
+                    android:id="@+id/spinner_compare_sort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@color/surface_variant"
+                    android:paddingHorizontal="8dp" />
+            </LinearLayout>
+
+            <!-- Operator + Requirement Chips -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:scrollbars="none">
 
                 <com.google.android.material.chip.ChipGroup
@@ -116,7 +147,83 @@
                         android:text="BSNL" />
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chip_group_compare_filters"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:singleSelection="false">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_validity_only"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Validity Only" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_under_200"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Under ₹200" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_under_300"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Under ₹300" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_1_5_gb"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1.5+ GB/day" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_2_gb"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="2+ GB/day" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_84_days"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="84+ Days" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_cmp_ott"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="OTT" />
+                </com.google.android.material.chip.ChipGroup>
+            </HorizontalScrollView>
         </LinearLayout>
+
+        <!-- Empty State -->
+        <TextView
+            android:id="@+id/tv_compare_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="32dp"
+            android:text="No plans match your selected preferences."
+            android:textColor="@color/on_surface_muted"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Plans List -->
         <androidx.recyclerview.widget.RecyclerView
@@ -134,7 +241,7 @@
             android:layout_height="wrap_content"
             android:layout_margin="16dp"
             android:visibility="gone"
-            app:cardBackgroundColor="@color/primary"
+            app:cardBackgroundColor="@color/hero_card_bg"
             app:cardCornerRadius="14dp"
             app:cardElevation="6dp">
 
@@ -151,8 +258,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="2 plans selected for comparison"
-                    android:textColor="@color/on_primary"
+                    android:text="2 plans selected"
+                    android:textColor="@color/hero_card_text"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 

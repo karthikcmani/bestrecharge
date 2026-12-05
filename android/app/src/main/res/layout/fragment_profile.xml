@@ -16,7 +16,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Profile &amp; Preferences"
-            android:textColor="@color/primary"
+            android:textColor="@color/on_surface"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -24,7 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Manage your SIM profiles, preferred payment apps and privacy settings"
+            android:text="Manage SIM profiles, payment app eligibility, guided inspection permissions, and local storage"
             android:textColor="@color/on_surface_muted"
             android:textSize="12sp" />
 
@@ -46,8 +46,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="SIM CARD PROFILES"
-                    android:textColor="@color/primary"
+                    android:text="SIM CARD PROFILES (TAP TO EDIT / SWITCH)"
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -55,16 +55,19 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Mobile Number Portability (MNP) Aware. Set your accurate operator."
+                    android:text="MNP-aware: Hardware carrier overrides prefix assumptions."
                     android:textColor="@color/on_surface_muted"
                     android:textSize="11sp" />
 
                 <!-- SIM 1 Item -->
                 <LinearLayout
+                    android:id="@+id/row_prof_sim1"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:background="@color/surface_variant"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="12dp">
@@ -73,7 +76,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:src="@drawable/ic_sim"
-                        app:tint="@color/primary" />
+                        app:tint="@color/on_surface" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -86,7 +89,7 @@
                             android:id="@+id/tv_prof_sim1_number"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="+91 98478 37607 (SIM 1 - Primary)"
+                            android:text="SIM 1 • Number not set"
                             android:textColor="@color/on_surface"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -95,21 +98,25 @@
                             android:id="@+id/tv_prof_sim1_op"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Vodafone Idea (Vi) • Delhi NCR"
+                            android:text="Tap to configure SIM / number"
                             android:textColor="@color/on_surface_muted"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- SIM 2 Item -->
+                <!-- SIM 2 Item (shown only if dual SIM detected) -->
                 <LinearLayout
+                    android:id="@+id/row_prof_sim2"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:background="@color/surface_variant"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="12dp"
+                    android:visibility="gone">
 
                     <ImageView
                         android:layout_width="24dp"
@@ -128,7 +135,7 @@
                             android:id="@+id/tv_prof_sim2_number"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="+91 98101 23456 (SIM 2)"
+                            android:text="SIM 2"
                             android:textColor="@color/on_surface"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -137,7 +144,7 @@
                             android:id="@+id/tv_prof_sim2_op"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Reliance Jio • Delhi NCR"
+                            android:text=""
                             android:textColor="@color/on_surface_muted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -146,7 +153,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Payment App Preferences -->
+        <!-- Payment App & Eligibility Preferences -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -164,8 +171,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="INSTALLED PAYMENT APPS &amp; ELIGIBILITY"
-                    android:textColor="@color/primary"
+                    android:text="PAYMENT APPS &amp; ELIGIBILITY"
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -173,7 +180,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="We only recommend deals from apps you use."
+                    android:text="Calculations only include offers from payment apps &amp; cards you hold."
                     android:textColor="@color/on_surface_muted"
                     android:textSize="11sp" />
 
@@ -190,7 +197,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="28dp"
                     android:checked="true"
-                    android:text="Paytm: Inactive for 60+ days (Unlocks ₹125)"
+                    android:text="Paytm: New or Inactive 60+ days"
                     android:textSize="12sp" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -214,10 +221,85 @@
                     android:checked="true"
                     android:text="Google Pay" />
 
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cb_amazonpay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="Amazon Pay UPI" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/sw_rupay_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:checked="false"
+                    android:text="I have a RuPay Credit Card linked on UPI"
+                    android:textSize="13sp" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Privacy & Local Security -->
+        <!-- Accessibility & Guided Inspection Status -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="GUIDED INSPECTION PERMISSION"
+                    android:textColor="@color/on_surface"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_prof_a11y_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Checking Accessibility Service..."
+                    android:textColor="@color/on_surface_muted"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_prof_open_inspection"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="Provider Inspector" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_prof_a11y_settings"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="Accessibility Settings" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Privacy & Local Database Management -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -236,8 +318,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="PRIVACY &amp; LOCAL STORAGE"
-                    android:textColor="@color/primary"
+                    android:text="PRIVACY &amp; LOCAL DATABASE"
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -245,18 +327,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="BestRecharge operates with zero-credential architecture. No UPI PINs, OTPs or bank passwords are ever requested or stored. All screenshots are processed on-device via ML Kit."
+                    android:text="Zero-credential F-Droid open-source architecture. No UPI PINs, OTPs, CVVs, or bank passwords are ever accessed or transmitted. All plans and offers run locally in Room DB."
                     android:textColor="@color/on_surface_muted"
                     android:textSize="12sp" />
 
-                <TextView
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_prof_reset_db"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Operating Mode: Local Offline-First (Room DB Active)"
-                    android:textColor="@color/savings_green_dark"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="12dp"
+                    android:text="Refresh Baseline Catalog" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

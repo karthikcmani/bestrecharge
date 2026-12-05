@@ -63,15 +63,15 @@ public class MainActivity extends AppCompatActivity {
         if (com.bestrecharge.app.BestRechargeApp.pendingCelebrationRecord != null) {
             com.bestrecharge.app.data.local.entities.SavingsRecordEntity rec = com.bestrecharge.app.BestRechargeApp.pendingCelebrationRecord;
             com.bestrecharge.app.BestRechargeApp.pendingCelebrationRecord = null;
-            int totalSaved = (int) (rec.originalMrp - rec.effectiveCost);
+            int immediateSaved = (int) Math.max(0, rec.originalMrp - rec.amountPaid);
+            int expectedCb = (int) rec.expectedCashback;
             new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("🎉 Recharge Completed!")
-                    .setMessage("Congratulations! You saved ₹" + totalSaved + " on your recharge for +91 " + rec.mobileNumber + "!\n\n" +
+                    .setTitle("Recharge Initiated")
+                    .setMessage("Logged transaction for +91 " + rec.mobileNumber + ":\n\n" +
                             "• Original MRP: ₹" + (int) rec.originalMrp + "\n" +
-                            "• Amount Paid: ₹" + (int) rec.amountPaid + "\n" +
-                            "• Final Effective Cost: ₹" + (int) rec.effectiveCost + "\n" +
-                            "• Assured Savings: ₹" + totalSaved + "\n\n" +
-                            "Thank you for recharging smartly with BestRecharge! Your transaction is logged in your Savings Tracker.")
+                            "• Amount Paid: ₹" + (int) rec.amountPaid + " (Instant off: ₹" + immediateSaved + ")\n" +
+                            "• Pending Cashback Claim: ₹" + expectedCb + "\n\n" +
+                            "Update cashback status to RECEIVED in the Savings tab once credited.")
                     .setPositiveButton("View in Savings", (d, w) -> navigateToTab(R.id.navigation_savings))
                     .setNegativeButton("Done", null)
                     .setCancelable(false)

@@ -21,7 +21,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Cashback &amp; Savings Tracker"
-                android:textColor="@color/primary"
+                android:textColor="@color/on_surface"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Verified accounting of your telecom recharges and realized cashbacks"
+                android:text="Verified accounting of your recharges, discounts, and received cashbacks"
                 android:textColor="@color/on_surface_muted"
                 android:textSize="12sp" />
 
@@ -39,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="@color/primary"
+                app:cardBackgroundColor="@color/hero_card_bg"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="2dp">
 
@@ -52,8 +52,8 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="TOTAL REALIZED SAVINGS"
-                        android:textColor="#94A3B8"
+                        android:text="TOTAL REALIZED SAVINGS (DISCOUNTS + RECEIVED)"
+                        android:textColor="@color/hero_card_subtext"
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
@@ -62,7 +62,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="₹200"
+                        android:text="₹0"
                         android:textColor="@color/secondary"
                         android:textSize="32sp"
                         android:textStyle="bold" />
@@ -71,7 +71,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginVertical="14dp"
-                        android:background="#334155" />
+                        android:background="@color/hero_card_chip_bg" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -87,16 +87,16 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Total Spent"
-                                android:textColor="#94A3B8"
+                                android:text="Total Paid"
+                                android:textColor="@color/hero_card_subtext"
                                 android:textSize="11sp" />
 
                             <TextView
                                 android:id="@+id/tv_total_spent_val"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="₹668"
-                                android:textColor="@color/on_primary"
+                                android:text="₹0"
+                                android:textColor="@color/hero_card_text"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -110,15 +110,15 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Cashback Received"
-                                android:textColor="#94A3B8"
+                                android:text="Received CB"
+                                android:textColor="@color/hero_card_subtext"
                                 android:textSize="11sp" />
 
                             <TextView
                                 android:id="@+id/tv_total_received_val"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="₹170"
+                                android:text="₹0"
                                 android:textColor="@color/secondary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -134,7 +134,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Pending Claims"
-                                android:textColor="#94A3B8"
+                                android:textColor="@color/hero_card_subtext"
                                 android:textSize="11sp" />
 
                             <TextView
@@ -157,9 +157,20 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:text="RECHARGE HISTORY"
-                android:textColor="@color/primary"
-                android:textSize="13sp"
+                android:textColor="@color/on_surface_muted"
+                android:textSize="12sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_savings_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="28dp"
+                android:text="No recharges recorded yet.\nStart a recharge from any recommended deal to track instant discounts and cashback claims."
+                android:textColor="@color/on_surface_muted"
+                android:textSize="13sp"
+                android:visibility="gone" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rv_savings_records"

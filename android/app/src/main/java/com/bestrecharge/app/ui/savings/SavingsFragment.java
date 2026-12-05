@@ -2,9 +2,12 @@ package com.bestrecharge.app.ui.savings;
 
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -14,7 +17,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.bestrecharge.app.data.local.entities.SavingsRecordEntity;
 import com.bestrecharge.app.databinding.FragmentSavingsBinding;
+import com.bestrecharge.app.engine.CurrencyMath;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public class SavingsFragment extends Fragment implements SavingsRecordAdapter.OnRecordActionListener {
@@ -44,59 +49,81 @@ public class SavingsFragment extends Fragment implements SavingsRecordAdapter.On
             if (records != null) {
                 adapter.setRecords(records);
                 updateSummary(records);
+                binding.tvSavingsEmpty.setVisibility(records.isEmpty() ? View.VISIBLE : View.GONE);
+                binding.rvSavingsRecords.setVisibility(records.isEmpty() ? View.GONE : View.VISIBLE);
             }
         });
     }
 
     private void updateSummary(List<SavingsRecordEntity> records) {
-        double totalSpent = 0;
-        double totalDiscounts = 0;
-        double totalReceived = 0;
-        double totalPending = 0;
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        BigDecimal totalDiscounts = BigDecimal.ZERO;
+        BigDecimal totalReceived = BigDecimal.ZERO;
+        BigDecimal totalPending = BigDecimal.ZERO;
 
         for (SavingsRecordEntity r : records) {
-            totalSpent += r.amountPaid;
-            totalDiscounts += r.operatorDiscount;
+            totalSpent = CurrencyMath.add(totalSpent, CurrencyMath.of(r.amountPaid));
+            totalDiscounts = CurrencyMath.add(totalDiscounts, CurrencyMath.of(r.operatorDiscount));
             if ("RECEIVED".equalsIgnoreCase(r.status)) {
-                totalReceived += r.receivedCashback;
+                totalReceived = CurrencyMath.add(totalReceived, CurrencyMath.of(r.receivedCashback));
             } else if ("PENDING".equalsIgnoreCase(r.status) || "EXPECTED".equalsIgnoreCase(r.status)) {
-                totalPending += r.expectedCashback;
+                // Pending claims never count toward Total Realized Savings
+                totalPending = CurrencyMath.add(totalPending, CurrencyMath.of(r.expectedCashback));
             }
         }
 
-        double totalSavings = totalDiscounts + totalReceived;
-        binding.tvTotalSavingsAggregate.setText("₹" + (int) totalSavings);
-        binding.tvTotalSpentVal.setText("₹" + (int) totalSpent);
-        binding.tvTotalReceivedVal.setText("₹" + (int) totalReceived);
-        binding.tvTotalPendingVal.setText("₹" + (int) totalPending);
+        BigDecimal totalRealizedSavings = CurrencyMath.add(totalDiscounts, totalReceived);
+        binding.tvTotalSavingsAggregate.setText("₹" + totalRealizedSavings.intValue());
+        binding.tvTotalSpentVal.setText("₹" + totalSpent.intValue());
+        binding.tvTotalReceivedVal.setText("₹" + totalReceived.intValue());
+        binding.tvTotalPendingVal.setText("₹" + totalPending.intValue());
     }
 
     @Override
     public void onUpdateStatus(SavingsRecordEntity record) {
         if (getContext() == null) return;
-        String[] options = {"Mark as RECEIVED", "Mark as PENDING", "Mark as REJECTED", "Mark as EXPIRED"};
+        String[] options = {"Mark as RECEIVED (Enter Amount)", "Mark as PENDING", "Mark as REJECTED", "Mark as EXPIRED"};
 
         new AlertDialog.Builder(getContext())
                 .setTitle("Update Cashback Status")
                 .setItems(options, (dialog, which) -> {
-                    String selectedStatus = "PENDING";
-                    double received = 0;
-                    double effective = record.amountPaid;
-
                     if (which == 0) {
-                        selectedStatus = "RECEIVED";
-                        received = record.expectedCashback > 0 ? record.expectedCashback : 50.0;
-                        effective = Math.max(0, record.amountPaid - received);
+                        promptForReceivedAmount(record);
                     } else if (which == 1) {
-                        selectedStatus = "PENDING";
+                        viewModel.updateStatus(record.id, "PENDING", 0.0, record.amountPaid);
                     } else if (which == 2) {
-                        selectedStatus = "REJECTED";
+                        viewModel.updateStatus(record.id, "REJECTED", 0.0, record.amountPaid);
                     } else if (which == 3) {
-                        selectedStatus = "EXPIRED";
+                        viewModel.updateStatus(record.id, "EXPIRED", 0.0, record.amountPaid);
                     }
-
-                    viewModel.updateStatus(record.id, selectedStatus, received, effective);
                 })
+                .show();
+    }
+
+    private void promptForReceivedAmount(SavingsRecordEntity record) {
+        if (getContext() == null) return;
+        EditText input = new EditText(getContext());
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        double defaultAmt = record.expectedCashback > 0 ? record.expectedCashback : 0.0;
+        input.setText(String.valueOf((int) defaultAmt));
+        input.setSelection(input.getText().length());
+
+        new AlertDialog.Builder(getContext())
+                .setTitle("Confirm Cashback Received (₹)")
+                .setMessage("Enter the exact cashback amount credited to your payment app:")
+                .setView(input)
+                .setPositiveButton("Save", (d, w) -> {
+                    double received = 0.0;
+                    try {
+                        received = Double.parseDouble(input.getText().toString().trim());
+                    } catch (Exception ignored) {}
+                    if (received < 0) received = 0.0;
+
+                    double effective = CurrencyMath.nonNegativeSub(record.amountPaid, received).doubleValue();
+                    viewModel.updateStatus(record.id, "RECEIVED", received, effective);
+                    Toast.makeText(getContext(), "Logged ₹" + (int) received + " received cashback", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 

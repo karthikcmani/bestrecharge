@@ -31,7 +31,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="BestRecharge"
-                    android:textColor="@color/primary"
+                    android:textColor="@color/on_surface"
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
@@ -50,7 +50,7 @@
                 android:layout_height="wrap_content"
                 android:text="Scan Offer"
                 app:icon="@drawable/ic_camera"
-                app:iconTint="@color/primary" />
+                app:iconTint="@color/on_surface" />
         </LinearLayout>
 
         <!-- Active SIM & Mobile Number Card -->
@@ -59,7 +59,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            app:cardBackgroundColor="@color/primary"
+            app:cardBackgroundColor="@color/hero_card_bg"
             app:cardCornerRadius="16dp"
             app:cardElevation="2dp">
 
@@ -79,7 +79,7 @@
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:src="@drawable/ic_sim"
-                        app:tint="@color/on_primary" />
+                        app:tint="@color/hero_card_text" />
 
                     <TextView
                         android:id="@+id/tv_sim_slot"
@@ -88,9 +88,19 @@
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:text="ACTIVE RECHARGE NUMBER"
-                        android:textColor="#94A3B8"
+                        android:textColor="@color/hero_card_subtext"
                         android:textSize="11sp"
                         android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_switch_sim"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Switch SIM"
+                        android:textColor="@color/hero_card_text"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_auto_detect_sim"
@@ -114,9 +124,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="+91 98478 37607"
-                        android:textColor="@color/on_primary"
-                        android:textSize="20sp"
+                        android:text="Number Not Set (Tap Change)"
+                        android:textColor="@color/hero_card_text"
+                        android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
@@ -125,7 +135,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
                         android:text="Change"
-                        android:textColor="@color/primary"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -140,11 +149,11 @@
                         android:id="@+id/tv_operator_circle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="#334155"
+                        android:background="@color/hero_card_chip_bg"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="Vodafone Idea (Vi) • Delhi NCR (Prepaid)"
-                        android:textColor="@color/on_primary"
+                        android:text="Vodafone Idea (Vi) • Select Circle"
+                        android:textColor="@color/hero_card_text"
                         android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -172,8 +181,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="● Vi App detected on handset"
-                    android:textColor="@color/savings_green_dark"
+                    android:text="Checking provider app status..."
+                    android:textColor="@color/on_surface_muted"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -182,17 +191,17 @@
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
-                    android:text="Sync Offers"
+                    android:text="Inspect App"
                     android:textSize="11sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Preference Filter Section (Directly from User Workflow Diagram) -->
+        <!-- Preference Filter Section -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="6dp"
-            android:text="YOUR RECHARGE PREFERENCE"
+            android:text="YOUR RECHARGE PREFERENCE (MULTI-SELECT)"
             android:textColor="@color/on_surface_muted"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -216,102 +225,137 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
-                    android:text="🔥 All Best Deals" />
+                    android:text="All Best Deals" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_validity"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="⏳ Validity Only" />
+                    android:text="Validity Only" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_pref_daily_data"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Daily Data" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_pref_under_100"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Under ₹100" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_under_200"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="₹ &lt; 200" />
+                    android:text="Under ₹200" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_under_300"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="₹ &lt; 300" />
+                    android:text="Under ₹300" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_under_500"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="₹ &lt; 500" />
+                    android:text="Under ₹500" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_1_gb"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📶 1 GB/day" />
+                    android:text="1+ GB/day" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_1_5_gb"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📶 1.5 GB/day" />
+                    android:text="1.5+ GB/day" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_2_gb"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📶 2 GB/day" />
+                    android:text="2+ GB/day" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_pref_3_gb"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="3 GB/day" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_pref_28_days"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="28+ Days" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_pref_56_days"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="56+ Days" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_long_term"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📅 84+ Days" />
+                    android:text="84+ Days" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_annual"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📅 365 Days" />
+                    android:text="365 Days" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_unlimited_calls"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📞 Unlimited Calls" />
+                    android:text="Unlimited Calls" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_ott"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🎬 OTT Included" />
+                    android:text="OTT Included" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_lowest_cost"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🏷️ Lowest Cost" />
+                    android:text="Lowest Cost" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_pref_max_cashback"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="💰 Max Cashback" />
+                    android:text="Max Cashback" />
             </com.google.android.material.chip.ChipGroup>
         </HorizontalScrollView>
 
-        <!-- Simulated Processing / Autonomous Surf Progress State (from User Diagram) -->
+        <!-- Processing Status State -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_processing_state"
             android:layout_width="match_parent"
@@ -331,8 +375,8 @@
                     android:id="@+id/tv_processing_status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Autonomously surfing offers &amp; calculating best value..."
-                    android:textColor="@color/primary"
+                    android:text="Evaluating offers &amp; calculating best value..."
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -345,14 +389,61 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Empty Match State (Strict Filter Compliance) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_no_matching_plan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="1dp"
+            app:strokeColor="@color/warning_amber"
+            app:strokeWidth="1.5dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="No plans match your selected preferences."
+                    android:textColor="@color/on_surface"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="Adjust your budget, validity, or daily data filters to see matching plans."
+                    android:textColor="@color/on_surface_muted"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_reset_home_filters"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Reset Preferences" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Flagship Hero: Top Recommended Deal -->
         <TextView
             android:id="@+id/tv_top_deal_heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:text="TOP RECOMMENDED DEAL FOR VI"
-            android:textColor="@color/primary"
+            android:text="TOP RECOMMENDED DEAL"
+            android:textColor="@color/on_surface"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -387,7 +478,7 @@
                         android:background="@color/savings_green_light"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="4dp"
-                        android:text="MAX SAVINGS STACK"
+                        android:text="BEST OVERALL VALUE"
                         android:textColor="@color/savings_green_dark"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -401,7 +492,7 @@
                         android:id="@+id/tv_deal_save_amount"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Save ₹140"
+                        android:text="Save ₹0"
                         android:textColor="@color/savings_green"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -412,7 +503,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Vi Hero Unlimited ₹349"
+                    android:text="Loading Best Deal..."
                     android:textColor="@color/on_surface"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -422,11 +513,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="28 Days • 1.5GB/day • Unlimited Calls • Night Binge (12-6am)"
+                    android:text=""
                     android:textColor="@color/on_surface_muted"
                     android:textSize="13sp" />
 
-                <!-- Price and effective cost breakdown -->
+                <!-- Transparent Financial Metrics -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -446,15 +537,15 @@
                             android:layout_height="wrap_content"
                             android:text="Original MRP"
                             android:textColor="@color/on_surface_muted"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tv_mrp_price"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="₹349"
+                            android:text="₹0"
                             android:textColor="@color/on_surface"
-                            android:textSize="15sp" />
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -466,17 +557,17 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Amount to Pay"
+                            android:text="Pay Now"
                             android:textColor="@color/on_surface_muted"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tv_payable_price"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="₹334"
+                            android:text="₹0"
                             android:textColor="@color/on_surface"
-                            android:textSize="15sp"
+                            android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -489,18 +580,41 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Effective Cost"
+                            android:text="Guaranteed Net"
+                            android:textColor="@color/on_surface_muted"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/tv_guaranteed_effective_price"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="₹0"
+                            android:textColor="@color/on_surface"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Best Potential"
                             android:textColor="@color/savings_green_dark"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tv_effective_price"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="₹209"
+                            android:text="₹0"
                             android:textColor="@color/savings_green"
-                            android:textSize="18sp"
+                            android:textSize="16sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
@@ -510,11 +624,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Vi App ₹15 Instant Discount + Paytm UPI ₹125 Assured Cashback"
-                    android:textColor="@color/primary"
+                    android:text=""
+                    android:textColor="@color/on_surface"
                     android:textSize="12sp" />
 
-                <!-- Per-Day Cost Metric Box (as requested in user diagram: 299/28 day = -/- for one day) -->
+                <!-- Per-Day Cost Metric Box -->
                 <LinearLayout
                     android:id="@+id/layout_deal_daily_metric"
                     android:layout_width="match_parent"
@@ -527,19 +641,10 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Per-Day Cost Metric"
-                        android:textColor="@color/savings_green_dark"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
                         android:id="@+id/tv_deal_daily_cost"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="₹349 / 28 days = ₹7.46/day"
+                        android:text=""
                         android:textColor="@color/savings_green_dark"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -562,8 +667,8 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="EXPLORE INTELLIGENCE"
-            android:textColor="@color/primary"
-            android:textSize="13sp"
+            android:textColor="@color/on_surface_muted"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -591,7 +696,7 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:src="@drawable/ic_compare"
-                        app:tint="@color/primary" />
+                        app:tint="@color/on_surface" />
 
                     <TextView
                         android:layout_width="wrap_content"
