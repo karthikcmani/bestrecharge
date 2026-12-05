@@ -28,10 +28,10 @@
 
 | Property | Observed State | Notes |
 |---|---|---|
-| Attached USB Device | `0025035AB000551` (Nothing Phone (3a)) | Detected by `adb devices -l` |
-| ADB Authorization State | **`unauthorized`** (`transport_id:1`) | Physical device requires user acceptance of the **"Allow USB debugging?"** RSA prompt on-screen before ADB shell, APK install, or Logcat inspection can execute on hardware. |
+| Attached USB Device | `0025035AB000551` (Nothing Phone (3a), `model:A001T`) | Android 16 (SDK 36), `1080x2392` |
+| ADB Authorization State | **`device` (Authorized)** | Authorized via USB debugging; release APK install (`6,624,158` bytes), `dumpsys`, `cmd package query-activities`, Logcat, and debug `run-as` Room DB inspection verified directly on handset |
 
-> **Action / Mitigation:** All automated unit/integration tests and release builds are verified locally, and `adb devices` is re-checked prior to device verification. Where hardware ADB remains unauthorized by OS lock/RSA prompt, verification steps are additionally executed against an Android emulator / flagged honestly in `docs/KNOWN_LIMITATIONS.md` and the final delivery report.
+> **Verification Notes:** All 60 unit/adversarial tests (`testDebugUnitTest`), `lintVitalRelease`, and `assembleRelease` pass locally. Hardware keyguard was active during automated ADB runs, so UI screen hierarchy verification additionally ran on `Pixel_8` AVD cleanly (`uiautomator dump`).
 
 ---
 
@@ -39,6 +39,7 @@
 
 - **Proprietary Dependencies:** None (`play-services-*`, `firebase-*`, ML Kit removed).
 - **Open-Source Dependencies:**
+  - `com.googlecode.libphonenumber:libphonenumber:8.13.50` (Apache 2.0)
   - `androidx.appcompat:appcompat:1.7.0` (Apache 2.0)
   - `com.google.android.material:material:1.12.0` (Apache 2.0)
   - `androidx.constraintlayout:constraintlayout:2.2.0` (Apache 2.0)

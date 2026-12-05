@@ -3,26 +3,24 @@ package com.bestrecharge.app.inspection;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.accessibility.AccessibilityEvent;
 
+import com.bestrecharge.app.utils.ProviderAppLauncher;
 import com.bestrecharge.app.utils.TelecomRedirectionHelper;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * ProviderInspectionManager is the central controller coordinating user-initiated,
- * guided automatic provider inspections, consent checks, and lifecycle management.
+ * ProviderInspectionManager coordinates ProviderSessionManager, ProviderAppLauncher,
+ * AccessibilityEventProcessor, and provider adapters for guided inspections.
  */
 public class ProviderInspectionManager {
 
     private static volatile ProviderInspectionManager INSTANCE;
     private final Context context;
-    private ProviderInspectionSession currentSession;
     private AccessibilityEventProcessor currentProcessor;
     private ProviderNavigationWorkflow currentWorkflow;
 
@@ -51,7 +49,6 @@ public class ProviderInspectionManager {
         if (ProviderInspectionService.isServiceRunning()) {
             return true;
         }
-
         String expectedServiceName = context.getPackageName() + "/" + ProviderInspectionService.class.getName();
         try {
             String enabledServices = Settings.Secure.getString(
@@ -62,8 +59,7 @@ public class ProviderInspectionManager {
                 TextUtils.SimpleStringSplitter colonSplitter = new TextUtils.SimpleStringSplitter(':');
                 colonSplitter.setString(enabledServices);
                 while (colonSplitter.hasNext()) {
-                    String componentName = colonSplitter.next();
-                    if (componentName.equalsIgnoreCase(expectedServiceName)) {
+                    if (colonSplitter.next().equalsIgnoreCase(expectedServiceName)) {
                         return true;
                     }
                 }
@@ -77,36 +73,30 @@ public class ProviderInspectionManager {
     }
 
     public boolean isProviderAppInstalled(String providerCode) {
-        String pkg = TelecomRedirectionHelper.getPackageForOperator(providerCode);
-        try {
-            context.getPackageManager().getPackageInfo(pkg, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
+        return ProviderAppLauncher.discoverProviderApp(context, providerCode).isInstalled;
     }
 
     public ProviderInspectionSession getCurrentSession() {
-        return currentSession;
+        return ProviderSessionManager.getInstance().getActiveSession();
     }
 
     public synchronized ProviderInspectionSession startInspection(String providerCode) {
         String op = providerCode != null ? providerCode.toUpperCase() : "VI";
-        String targetPkg = TelecomRedirectionHelper.getPackageForOperator(op);
+        ProviderAppLauncher.AppDiscoveryInfo appInfo = ProviderAppLauncher.discoverProviderApp(context, op);
 
-        if (!isProviderAppInstalled(op)) {
-            ProviderInspectionSession failedSession = new ProviderInspectionSession(op, targetPkg);
-            InspectionStateManager.getInstance().markFailed(failedSession, op + " app is not installed on this device.");
+        if (!appInfo.isInstalled || !appInfo.canLaunch) {
+            ProviderInspectionSession failedSession = ProviderSessionManager.getInstance().createSession(op, appInfo.packageName);
+            InspectionStateManager.getInstance().markFailed(failedSession, appInfo.statusMessage);
             return failedSession;
         }
 
         if (!isAccessibilityServiceEnabled()) {
-            ProviderInspectionSession failedSession = new ProviderInspectionSession(op, targetPkg);
+            ProviderInspectionSession failedSession = ProviderSessionManager.getInstance().createSession(op, appInfo.packageName);
             InspectionStateManager.getInstance().markFailed(failedSession, "Accessibility service is not enabled.");
             return failedSession;
         }
 
-        currentSession = new ProviderInspectionSession(op, targetPkg);
+        ProviderInspectionSession session = ProviderSessionManager.getInstance().createSession(op, appInfo.packageName);
         currentWorkflow = workflowRegistry.get(op);
         if (currentWorkflow != null) {
             currentWorkflow.reset();
@@ -114,15 +104,24 @@ public class ProviderInspectionManager {
         }
 
         InspectionStateManager.getInstance().updateStage(
-                currentSession,
+                session,
                 ProviderInspectionSession.Status.CONNECTING,
-                "Launching " + TelecomRedirectionHelper.getOperatorDisplayName(op) + " application...",
+                "Launching " + ProviderAppLauncher.getDisplayName(op) + "...",
                 10
         );
 
-        // Launch provider app
-        launchProviderApp(targetPkg);
-        return currentSession;
+        boolean launched = ProviderAppLauncher.launchAppMain(context, op);
+        if (!launched) {
+            InspectionStateManager.getInstance().markFailed(session, "Failed launching " + appInfo.packageName);
+        }
+        return session;
+    }
+
+    public synchronized boolean resumeInspection() {
+        ProviderInspectionSession session = ProviderSessionManager.getInstance().getActiveSession();
+        if (session == null || !session.isActive()) return false;
+        ProviderSessionManager.getInstance().resumeSession("Returning to " + session.providerCode + " inspection...");
+        return ProviderAppLauncher.launchAppMain(context, session.providerCode);
     }
 
     public synchronized ProviderInspectionSession startCheckoutAutomation(
@@ -133,14 +132,14 @@ public class ProviderInspectionManager {
             String couponCode
     ) {
         String op = providerCode != null ? providerCode.toUpperCase() : "VI";
-        String targetPkg = TelecomRedirectionHelper.getPackageForOperator(op);
+        String targetPkg = ProviderAppLauncher.getPrimaryPackage(op);
 
-        currentSession = new ProviderInspectionSession(op, targetPkg);
-        currentSession.isCheckoutMode = true;
-        currentSession.targetMobile = mobileNumber;
-        currentSession.targetAmount = amount;
-        currentSession.recommendedPayment = recommendedPayment;
-        currentSession.couponCode = couponCode;
+        ProviderInspectionSession session = ProviderSessionManager.getInstance().createSession(op, targetPkg);
+        session.isCheckoutMode = true;
+        session.targetMobile = mobileNumber;
+        session.targetAmount = amount;
+        session.recommendedPayment = recommendedPayment;
+        session.couponCode = couponCode;
 
         currentWorkflow = workflowRegistry.get(op);
         if (currentWorkflow != null) {
@@ -149,42 +148,29 @@ public class ProviderInspectionManager {
         }
 
         InspectionStateManager.getInstance().updateStage(
-                currentSession,
+                session,
                 ProviderInspectionSession.Status.CONNECTING,
-                "Opening " + TelecomRedirectionHelper.getOperatorDisplayName(op) + " checkout for ₹" + (int) amount + "...",
+                "Opening " + ProviderAppLauncher.getDisplayName(op) + " checkout for ₹" + (int) amount + "...",
                 10
         );
 
-        // Open checkout via redirection helper
         TelecomRedirectionHelper.redirectToRechargeCheckout(
                 context, op, mobileNumber, amount,
-                "Recharge ₹" + (int) amount + " via " + recommendedPayment
+                "Recharge ₹" + (int) amount + (recommendedPayment != null ? " via " + recommendedPayment : "")
         );
-        return currentSession;
+        return session;
     }
 
     public synchronized void stopCurrentInspection(String reason) {
         InspectionOverlayManager.getInstance().hideOverlay();
-        if (currentSession != null && currentSession.isActive()) {
-            InspectionStateManager.getInstance().markCancelled(currentSession);
-        }
-        currentSession = null;
+        ProviderSessionManager.getInstance().cancelSession();
         currentProcessor = null;
     }
 
     public void handleAccessibilityEvent(AccessibilityService service, AccessibilityEvent event) {
-        if (currentSession != null && currentSession.isActive() && currentProcessor != null) {
-            currentProcessor.processEvent(service, event, currentSession);
+        ProviderInspectionSession session = ProviderSessionManager.getInstance().getActiveSession();
+        if (session != null && session.isActive() && currentProcessor != null) {
+            currentProcessor.processEvent(service, event, session);
         }
-    }
-
-    private void launchProviderApp(String packageName) {
-        try {
-            Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
-            if (launchIntent != null) {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(launchIntent);
-            }
-        } catch (Exception ignored) {}
     }
 }

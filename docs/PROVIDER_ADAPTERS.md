@@ -39,12 +39,17 @@ public interface ProviderNavigationWorkflow {
   2. Extracts unlimited calling bundles, Airtel Rewards coupons, and payment partner cashbacks.
 
 ## 5. BSNL Adapter (`BsnlInspectionAdapter`)
-- **Target Package:** `in.co.bsnl`
+- **Target Package:** `in.co.bsnl` (fallback `com.bsnl.csapp`)
 - **Primary Workflows:**
   1. Identifies BSNL Selfcare official tariff screens.
   2. Collects pure validity packs and low-cost calling tariffs.
 
-## 6. Version Tolerance & Resilient Fallback
+## 6. Verified Intent Discovery & Zero-Fabrication Parser Guarantees (`ProviderAppLauncher`, `ProviderOfferParser`, `ProviderDataValidator`)
+- **Deep Link Filtering (`AndroidManifest.xml` `<queries>`):** Explicitly declares verified scheme/host/path filters (`myvi://myvi.in/...`, `jio://com.jio.myjio/dl/...`, `upi://pay`) rather than guessing package availability.
+- **Word-Boundary & Zero-Fabrication Parsing:** Uses strict `\bcred(?:\s+pay|\s+upi)?\b(?!ited|it\b)` matching so ordinary words like `"credited"` or `"Credit Card"` never generate fake Cred offers, skips wallet-balance lines to prevent cross-card bleed, and discards zero-benefit extracts in `ProviderDataValidator`.
+- **Session Lifecycle (`ProviderSessionManager`):** Enforces idle timeout ceilings, bounded retry budgets, sensitive-screen auto-pause (OTP/UPI PIN/CAPTCHA), and manual resume recovery.
+
+## 7. Version Tolerance & Resilient Fallback
 Provider applications frequently update their layout hierarchies. The inspection engine implements defensive version tolerance:
 - **Semantic Text Matching:** Prefers visible text labels and content descriptions over volatile obfuscated view IDs.
 - **Bounded Scrolling:** Caps forward scroll attempts to 2–3 actions to prevent endless loops.

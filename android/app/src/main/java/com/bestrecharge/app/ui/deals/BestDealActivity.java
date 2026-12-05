@@ -61,10 +61,6 @@ public class BestDealActivity extends AppCompatActivity {
         binding.btnDealBack.setOnClickListener(v -> finish());
 
         String planId = getIntent().getStringExtra("PLAN_ID");
-        if (planId == null) {
-            planId = "vi_349_hero";
-        }
-
         loadDealData(planId);
 
         binding.btnContinueToRecharge.setOnClickListener(v -> {
@@ -72,17 +68,33 @@ public class BestDealActivity extends AppCompatActivity {
                 ensureNumberThenProceed(activeDeal);
             }
         });
+
+        binding.btnOpenUpiApp.setOnClickListener(v -> {
+            String paymentProvider = activeDeal != null ? activeDeal.recommendedPaymentProvider : null;
+            com.bestrecharge.app.utils.UpiRedirectionManager.RedirectionResult result =
+                    com.bestrecharge.app.utils.UpiRedirectionManager.openPaymentAppOrChooser(
+                            this, paymentProvider, null);
+            android.widget.Toast.makeText(this, result.message, android.widget.Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void loadDealData(String planId) {
         Executors.newSingleThreadExecutor().execute(() -> {
             AppDatabase db = AppDatabase.getInstance(this);
-            RechargePlanEntity plan = db.rechargePlanDao().getPlanById(planId);
+            RechargePlanEntity plan = planId != null ? db.rechargePlanDao().getPlanById(planId) : null;
             if (plan == null) {
                 List<RechargePlanEntity> all = db.rechargePlanDao().getAllPlans();
                 if (!all.isEmpty()) plan = all.get(0);
             }
-            if (plan == null) return;
+            if (plan == null) {
+                runOnUiThread(() -> {
+                    android.widget.Toast.makeText(this,
+                            "No recharge plans available yet. Inspect a provider app or add a plan first.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    finish();
+                });
+                return;
+            }
             activePlan = plan;
 
             primarySim = db.simProfileDao().getPrimarySimProfile();
@@ -112,6 +124,10 @@ public class BestDealActivity extends AppCompatActivity {
         binding.tvDetailPlanSpecs.setText(plan.validityDays + " Days • " +
                 (plan.dailyDataGb > 0 ? plan.dailyDataGb + "GB/day" : plan.totalDataGb + "GB Total") +
                 " • " + plan.voiceBenefit);
+
+        String statusText = (plan.verificationStatus != null ? plan.verificationStatus : com.bestrecharge.app.data.local.DataStatuses.EXTRACTED_UNVERIFIED)
+                + (plan.source != null && !plan.source.isEmpty() ? " • " + plan.source : "");
+        binding.tvDetailVerificationBadge.setText(statusText);
 
         binding.tvDetailSavingsBadge.setText("Save ₹" + (int) deal.totalPotentialSavings);
         binding.tvRowMrp.setText("₹" + (int) deal.originalMrp);
@@ -239,9 +255,13 @@ public class BestDealActivity extends AppCompatActivity {
         String couponText = deal.appliedCouponCode != null ? deal.appliedCouponCode
                 : ((deal.stackedOffers != null && !deal.stackedOffers.isEmpty()) ? deal.stackedOffers.get(0) : "RECHARGE");
 
+        String codePrefix = (primarySim != null && primarySim.countryCode != null && !primarySim.countryCode.isEmpty())
+                ? "+" + primarySim.countryCode : "+91";
+        String displayPhone = (mobile != null && !mobile.isEmpty()) ? codePrefix + " " + mobile : "Not provided";
+
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Recharge via " + opAppName)
-                .setMessage("Number: +91 " + mobile + "\n" +
+                .setMessage("Number: " + displayPhone + "\n" +
                         "Plan: ₹" + (int) deal.originalMrp + "\n" +
                         "Immediate Pay: ₹" + (int) deal.immediatePayable + "\n" +
                         "Guaranteed Net Cost: ₹" + (int) deal.guaranteedEffectiveCost + "\n" +

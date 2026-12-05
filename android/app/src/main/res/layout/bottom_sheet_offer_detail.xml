@@ -11,7 +11,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Offer Details &amp; Terms"
-        android:textColor="@color/primary"
+        android:textColor="@color/on_surface"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -20,23 +20,34 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Provided by Paytm UPI"
+        android:text=""
         android:textColor="@color/on_surface_muted"
         android:textSize="13sp" />
 
     <TextView
+        android:id="@+id/tv_sheet_provenance"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@color/surface_variant"
+        android:padding="10dp"
+        android:text=""
+        android:textColor="@color/on_surface"
+        android:textSize="11sp" />
+
+    <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="12dp"
         android:text="TERMS &amp; CONDITIONS"
-        android:textColor="@color/primary"
+        android:textColor="@color/on_surface_muted"
         android:textSize="12sp"
         android:textStyle="bold" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="200dp"
+        android:layout_marginTop="6dp"
         android:background="@color/surface_variant"
         android:padding="12dp">
 
@@ -50,11 +61,35 @@
             android:textSize="13sp" />
     </androidx.core.widget.NestedScrollView>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_sheet_verify"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:text="Mark Verified" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_sheet_open_upi"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Open App" />
+    </LinearLayout>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_sheet_dismiss"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:text="Close" />
 
 </LinearLayout>

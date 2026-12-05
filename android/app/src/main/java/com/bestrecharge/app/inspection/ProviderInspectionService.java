@@ -1,15 +1,13 @@
 package com.bestrecharge.app.inspection;
 
-import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
 import android.util.Log;
-import android.view.accessibility.AccessibilityEvent;
 
 /**
- * ProviderInspectionService is the dedicated, narrowly scoped Android AccessibilityService
- * used exclusively for user-initiated guided provider inspections.
+ * ProviderInspectionService is the concrete Manifest-bound AccessibilityService
+ * extending AccessibilityInspectionService so user Accessibility permissions remain intact.
  */
-public class ProviderInspectionService extends AccessibilityService {
+public class ProviderInspectionService extends AccessibilityInspectionService {
 
     private static final String TAG = "ProviderInspectionSvc";
     private static volatile ProviderInspectionService runningInstance;
@@ -26,35 +24,18 @@ public class ProviderInspectionService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         runningInstance = this;
-        Log.i(TAG, "ProviderInspectionService connected and ready.");
-    }
-
-    @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null) return;
-        ProviderInspectionManager manager = ProviderInspectionManager.getInstance(getApplicationContext());
-        manager.handleAccessibilityEvent(this, event);
-    }
-
-    @Override
-    public void onInterrupt() {
-        Log.w(TAG, "ProviderInspectionService interrupted.");
-        InspectionOverlayManager.getInstance().hideOverlay();
-        ProviderInspectionManager manager = ProviderInspectionManager.getInstance(getApplicationContext());
-        manager.stopCurrentInspection("Accessibility service interrupted");
+        Log.i(TAG, "ProviderInspectionService connected.");
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
-        InspectionOverlayManager.getInstance().hideOverlay();
         runningInstance = null;
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
-        super.onDestroy();
-        InspectionOverlayManager.getInstance().hideOverlay();
         runningInstance = null;
+        super.onDestroy();
     }
 }

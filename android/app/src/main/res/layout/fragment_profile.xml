@@ -331,13 +331,22 @@
                     android:textColor="@color/on_surface_muted"
                     android:textSize="12sp" />
 
+                <TextView
+                    android:id="@+id/tv_prof_upi_detected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Installed UPI apps: Scanning..."
+                    android:textColor="@color/on_surface_muted"
+                    android:textSize="11sp" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_prof_reset_db"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Refresh Baseline Catalog" />
+                    android:text="Clear All Stored Data" />
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

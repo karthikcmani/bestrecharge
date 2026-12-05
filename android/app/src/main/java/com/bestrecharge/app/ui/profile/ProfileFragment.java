@@ -20,7 +20,9 @@ import com.bestrecharge.app.engine.UserPreferences;
 import com.bestrecharge.app.inspection.ProviderInspectionManager;
 import com.bestrecharge.app.ui.dialogs.ChangeNumberDialog;
 import com.bestrecharge.app.ui.inspection.ProviderIntelligenceActivity;
+import com.bestrecharge.app.utils.UpiRedirectionManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class ProfileFragment extends Fragment {
@@ -80,12 +82,15 @@ public class ProfileFragment extends Fragment {
         binding.btnProfResetDb.setOnClickListener(v -> {
             if (getContext() == null) return;
             new AlertDialog.Builder(getContext())
-                    .setTitle("Refresh Baseline Catalog")
-                    .setMessage("Re-sync standard public tariff plans and baseline active offer rules in Room database?")
-                    .setPositiveButton("Refresh", (d, w) -> {
-                        viewModel.refreshBaselineCatalog();
-                        Toast.makeText(getContext(), "Baseline tariff & offer catalog refreshed.", Toast.LENGTH_SHORT).show();
-                    })
+                    .setTitle("Clear All Stored Data")
+                    .setMessage("Delete all extracted plans, imported offers, savings history, SIM entries, and preferences from local Room storage?")
+                    .setPositiveButton("Clear Everything", (d, w) ->
+                            viewModel.clearAllStoredData(() -> {
+                                if (getActivity() != null) {
+                                    getActivity().runOnUiThread(() ->
+                                            Toast.makeText(getContext(), "All stored local data cleared.", Toast.LENGTH_SHORT).show());
+                                }
+                            }))
                     .setNegativeButton("Cancel", null)
                     .show();
         });
@@ -94,23 +99,27 @@ public class ProfileFragment extends Fragment {
     private void bindSimCards(List<SimProfileEntity> sims) {
         if (binding == null) return;
         if (sims == null || sims.isEmpty()) {
-            binding.tvProfSim1Number.setText("No SIM configured");
-            binding.tvProfSim1Op.setText("Tap to set mobile number & operator");
+            binding.tvProfSim1Number.setText("Mobile number unavailable from SIM information.");
+            binding.tvProfSim1Op.setText("Tap to configure number, operator & circle");
             binding.rowProfSim2.setVisibility(View.GONE);
             return;
         }
 
         SimProfileEntity s1 = sims.get(0);
-        String n1 = (s1.mobileNumber != null && !s1.mobileNumber.isEmpty()) ? "+91 " + s1.mobileNumber : "Number unavailable";
+        String n1 = (s1.mobileNumber != null && !s1.mobileNumber.isEmpty())
+                ? "+" + (s1.countryCode != null ? s1.countryCode : "91") + " " + s1.mobileNumber
+                : "Mobile number unavailable from SIM information.";
         binding.tvProfSim1Number.setText(n1 + " (" + s1.simSlot + (s1.isPrimary ? " - Active)" : ")"));
-        binding.tvProfSim1Op.setText(s1.operatorName + " • " + s1.circleName);
+        binding.tvProfSim1Op.setText(s1.operatorName + " • " + s1.circleName + " • " + s1.sourceIndicator);
 
         if (sims.size() > 1) {
             SimProfileEntity s2 = sims.get(1);
             binding.rowProfSim2.setVisibility(View.VISIBLE);
-            String n2 = (s2.mobileNumber != null && !s2.mobileNumber.isEmpty()) ? "+91 " + s2.mobileNumber : "Number unavailable";
+            String n2 = (s2.mobileNumber != null && !s2.mobileNumber.isEmpty())
+                    ? "+" + (s2.countryCode != null ? s2.countryCode : "91") + " " + s2.mobileNumber
+                    : "Mobile number unavailable from SIM information.";
             binding.tvProfSim2Number.setText(n2 + " (" + s2.simSlot + (s2.isPrimary ? " - Active)" : ")"));
-            binding.tvProfSim2Op.setText(s2.operatorName + " • " + s2.circleName);
+            binding.tvProfSim2Op.setText(s2.operatorName + " • " + s2.circleName + " • " + s2.sourceIndicator);
         } else {
             binding.rowProfSim2.setVisibility(View.GONE);
         }
@@ -188,6 +197,17 @@ public class ProfileFragment extends Fragment {
                     : "⚠️ Accessibility Service is DISABLED. Enable it to auto-inspect Vi, Jio, Airtel, or BSNL.");
             binding.tvProfA11yStatus.setTextColor(getResources().getColor(
                     enabled ? R.color.savings_green_dark : R.color.warning_amber, null));
+
+            List<UpiRedirectionManager.UpiAppInfo> upiApps = UpiRedirectionManager.discoverInstalledUpiApps(getContext());
+            if (upiApps.isEmpty()) {
+                binding.tvProfUpiDetected.setText("Installed UPI apps: None detected");
+            } else {
+                List<String> names = new ArrayList<>();
+                for (UpiRedirectionManager.UpiAppInfo a : upiApps) {
+                    names.add(a.displayName);
+                }
+                binding.tvProfUpiDetected.setText("Detected UPI apps: " + android.text.TextUtils.join(", ", names));
+            }
         }
     }
 

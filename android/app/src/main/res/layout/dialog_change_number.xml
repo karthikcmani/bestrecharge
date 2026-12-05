@@ -10,46 +10,71 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Recharge Any Mobile Number"
-        android:textColor="@color/primary"
+        android:text="Configure Recharge Number"
+        android:textColor="@color/on_surface"
         android:textSize="18sp"
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/tv_dialog_source_hint"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="Enter your 10-digit number and confirm operator/circle (MNP-safe)."
+        android:text="Validated with open-source libphonenumber. Confirm MNP operator &amp; circle."
         android:textColor="@color/on_surface_muted"
         android:textSize="12sp" />
 
-    <!-- Mobile Number Input -->
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_dialog_mobile"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+    <!-- Country Code + Mobile Number Input -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:hint="Mobile Number"
-        app:endIconMode="clear_text"
-        app:helperText="10-digit mobile number"
-        app:prefixText="+91 ">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_dialog_mobile_number"
-            android:layout_width="match_parent"
+        <Spinner
+            android:id="@+id/spinner_dialog_country"
+            android:layout_width="110dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="8dp"
+            android:background="@color/surface_variant"
+            android:paddingHorizontal="6dp" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/til_dialog_mobile"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:inputType="number"
-            android:maxLength="12" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:layout_weight="1"
+            android:hint="Mobile Number"
+            app:endIconMode="clear_text">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_dialog_mobile_number"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="phone"
+                android:maxLength="15" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </LinearLayout>
+
+    <CheckBox
+        android:id="@+id/cb_dialog_user_verified"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:checked="true"
+        android:text="Mark number &amp; operator as USER VERIFIED (MNP confirmed)"
+        android:textColor="@color/on_surface_muted"
+        android:textSize="12sp" />
 
     <!-- Provider Selection -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Telecom Operator (Verify if ported via MNP)"
-        android:textColor="@color/primary"
+        android:layout_marginTop="8dp"
+        android:text="Telecom Operator"
+        android:textColor="@color/on_surface"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -65,7 +90,6 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:checked="true"
             android:text="Vi" />
 
         <RadioButton
@@ -90,12 +114,12 @@
             android:text="BSNL" />
     </RadioGroup>
 
-    <!-- Account Type: Prepaid vs Postpaid -->
+    <!-- Account Type -->
     <RadioGroup
         android:id="@+id/rg_dialog_account_type"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="2dp"
         android:orientation="horizontal">
 
         <RadioButton
@@ -112,15 +136,22 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Postpaid" />
+
+        <RadioButton
+            android:id="@+id/rb_dialog_billing_unknown"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Unknown" />
     </RadioGroup>
 
     <!-- Circle Selection -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:text="Telecom Circle"
-        android:textColor="@color/primary"
+        android:textColor="@color/on_surface"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -136,7 +167,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
@@ -153,8 +184,8 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:backgroundTint="@color/primary"
-            android:text="Save &amp; Compare" />
+            android:backgroundTint="@color/secondary"
+            android:text="Save" />
     </LinearLayout>
 
 </LinearLayout>

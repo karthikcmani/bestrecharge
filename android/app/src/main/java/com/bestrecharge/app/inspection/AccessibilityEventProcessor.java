@@ -40,10 +40,7 @@ public class AccessibilityEventProcessor {
             Log.d(TAG, "Outside target provider package (" + currentPkg + "). Hiding overlay and pausing.");
             InspectionOverlayManager.getInstance().hideOverlay();
             if (session.status != ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN) {
-                InspectionStateManager.getInstance().updateStage(session,
-                        ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN,
-                        "Inspection paused (outside " + session.providerCode + " app)",
-                        session.progressPercent);
+                ProviderSessionManager.getInstance().pauseSession("Outside " + session.providerCode + " app");
             }
             return;
         }
@@ -58,7 +55,7 @@ public class AccessibilityEventProcessor {
         if (root == null) return;
 
         try {
-            AccessibilityNodeExtractor.ScreenSnapshot snapshot = AccessibilityNodeExtractor.extractSnapshot(root);
+            AccessibilityNodeExtractor.ScreenSnapshot snapshot = ProviderOfferExtractor.captureSnapshot(root);
             if (activeWorkflow != null) {
                 activeWorkflow.onScreenChanged(service, session, snapshot);
             }

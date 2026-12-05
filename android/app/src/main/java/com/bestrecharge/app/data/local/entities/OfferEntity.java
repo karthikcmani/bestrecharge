@@ -2,7 +2,10 @@ package com.bestrecharge.app.data.local.entities;
 
 import androidx.annotation.NonNull;
 import androidx.room.Entity;
+import androidx.room.Ignore;
 import androidx.room.PrimaryKey;
+
+import com.bestrecharge.app.data.local.DataStatuses;
 
 @Entity(tableName = "offers")
 public class OfferEntity {
@@ -11,10 +14,10 @@ public class OfferEntity {
     public String id;
     public String title;
     public String provider;             // Vi, Paytm, BHIM, PhonePe, Google Pay
-    public String category;             // OPERATOR, UPI, WALLET, BANK_CARD, REWARD
+    public String category;             // OPERATOR, UPI, WALLET, BANK_CARD, REWARD, COUPON_CODE
     public String description;
     public String discountType;         // FLAT_DISCOUNT, FLAT_CASHBACK, UPTO_CASHBACK, REWARD_POINTS
-    public double discountAmount;       // instant operator discount
+    public double discountAmount;       // instant operator/coupon discount
     public double cashbackAmount;       // flat or max cashback
     public double minTransactionAmount;
     public double maxCashback;
@@ -22,11 +25,17 @@ public class OfferEntity {
     public String paymentMethodRequired;// Paytm UPI, BHIM Payments App, PhonePe UPI, ANY
     public String applicableOperators;  // ALL, VI, JIO, AIRTEL, BSNL
     public boolean isStackableWithOperator;
-    public String expiryDate;           // YYYY-MM-DD
+    public String expiryDate;           // YYYY-MM-DD or "" if unknown
     public String termsAndConditions;
-    public String verificationStatus;   // OFFICIALLY_VERIFIED, USER_IMPORTED, PUBLICLY_SOURCED
+    public String verificationStatus;   // VERIFIED, USER PROVIDED, EXTRACTED BUT UNVERIFIED, EXPIRED, NOT AVAILABLE
     public String userTag;              // NONE, INTERESTED, USED, NOT_ELIGIBLE
     public boolean isActive;
+
+    // Provenance fields (Part 6)
+    public String dataSource = "User Entry";
+    public String extractionTimestamp = "";
+    public String validityStatus = DataStatuses.VALIDITY_ACTIVE;
+    public double extractionConfidence = 0.0;
 
     public OfferEntity(@NonNull String id, String title, String provider, String category,
                        String description, String discountType, double discountAmount,
@@ -51,9 +60,31 @@ public class OfferEntity {
         this.isStackableWithOperator = isStackableWithOperator;
         this.expiryDate = expiryDate;
         this.termsAndConditions = termsAndConditions;
-        this.verificationStatus = verificationStatus;
+        this.verificationStatus = verificationStatus != null ? verificationStatus : DataStatuses.EXTRACTED_UNVERIFIED;
         this.userTag = userTag;
         this.isActive = isActive;
+        this.validityStatus = isActive ? DataStatuses.VALIDITY_ACTIVE : DataStatuses.VALIDITY_EXPIRED;
+        this.extractionConfidence = 0.75;
+    }
+
+    @Ignore
+    public OfferEntity(@NonNull String id, String title, String provider, String category,
+                       String description, String discountType, double discountAmount,
+                       double cashbackAmount, double minTransactionAmount, double maxCashback,
+                       String userEligibility, String paymentMethodRequired,
+                       String applicableOperators, boolean isStackableWithOperator,
+                       String expiryDate, String termsAndConditions,
+                       String verificationStatus, String userTag, boolean isActive,
+                       String dataSource, String extractionTimestamp,
+                       String validityStatus, double extractionConfidence) {
+        this(id, title, provider, category, description, discountType, discountAmount,
+                cashbackAmount, minTransactionAmount, maxCashback, userEligibility,
+                paymentMethodRequired, applicableOperators, isStackableWithOperator,
+                expiryDate, termsAndConditions, verificationStatus, userTag, isActive);
+        this.dataSource = dataSource != null ? dataSource : "Unknown";
+        this.extractionTimestamp = extractionTimestamp != null ? extractionTimestamp : "";
+        this.validityStatus = validityStatus != null ? validityStatus : DataStatuses.VALIDITY_ACTIVE;
+        this.extractionConfidence = extractionConfidence;
     }
 
     @Override

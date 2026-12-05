@@ -439,9 +439,24 @@ public class RecommendationEngineRegressionTest {
         org.junit.Assert.assertNull("Must not return unrelated fallback plan when zero plans match", result.topDeal);
     }
 
+    private static List<RechargePlanEntity> buildTestFixtureCatalog(String verifiedDate) {
+        List<RechargePlanEntity> plans = new java.util.ArrayList<>();
+        plans.add(new RechargePlanEntity("vi_99_val", "VI", "Vodafone Idea (Vi)", "ALL", 99.0, 15, 0.0, 0.2, "Limited Talktime", 0, "", "VALIDITY_ONLY", "Service Validity Base Pack", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("vi_199_1gb", "VI", "Vodafone Idea (Vi)", "ALL", 199.0, 28, 1.0, 28.0, "Unlimited Calls", 100, "", "DAILY_DATA", "1GB/day Pack", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("vi_349_hero", "VI", "Vodafone Idea (Vi)", "ALL", 349.0, 28, 1.5, 42.0, "Unlimited Calls", 100, "Vi Movies & TV", "UNLIMITED", "Vi Hero Unlimited", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("vi_449_3gb", "VI", "Vodafone Idea (Vi)", "ALL", 449.0, 28, 3.0, 84.0, "Unlimited Calls", 100, "Disney+ Hotstar", "UNLIMITED", "3GB/day OTT Pack", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("vi_859_84d", "VI", "Vodafone Idea (Vi)", "ALL", 859.0, 84, 1.5, 126.0, "Unlimited Calls", 100, "", "LONG_VALIDITY", "84 Days Long Validity", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("vi_3599_ann", "VI", "Vodafone Idea (Vi)", "ALL", 3599.0, 365, 2.0, 730.0, "Unlimited Calls", 100, "Amazon Prime", "ANNUAL", "365 Days Annual Pack", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("jio_299_15gb", "JIO", "Reliance Jio", "ALL", 299.0, 28, 1.5, 42.0, "Unlimited Calls", 100, "JioTV", "DAILY_DATA", "Jio 1.5GB/day", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("jio_899_2gb", "JIO", "Reliance Jio", "ALL", 899.0, 90, 2.0, 200.0, "Unlimited Calls", 100, "JioTV", "LONG_VALIDITY", "Jio 90 Days True 5G", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("airtel_979_2gb", "AIRTEL", "Airtel", "ALL", 979.0, 84, 2.0, 168.0, "Unlimited Calls", 100, "Netflix, Airtel Xstream", "LONG_VALIDITY", "Airtel 84d OTT", "Test Fixture", verifiedDate, true));
+        plans.add(new RechargePlanEntity("bsnl_107_val", "BSNL", "BSNL", "ALL", 107.0, 35, 0.0, 3.0, "200 Mins", 0, "", "VALIDITY_ONLY", "BSNL Validity Pack", "Test Fixture", verifiedDate, true));
+        return plans;
+    }
+
     @Test
     public void test17_allRequiredCatalogFilters_verifyCorrectFiltering() {
-        List<RechargePlanEntity> fullCatalog = com.bestrecharge.app.BestRechargeApp.buildStandardPlanCatalog("2026-12-05");
+        List<RechargePlanEntity> fullCatalog = buildTestFixtureCatalog("2026-12-05");
 
         // Under ₹100
         RechargePreference under100 = new RechargePreference();

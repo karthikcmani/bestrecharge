@@ -10,9 +10,7 @@ import com.bestrecharge.app.data.local.AppDatabase;
 import com.bestrecharge.app.data.local.entities.SimProfileEntity;
 import com.bestrecharge.app.data.repository.SimRepository;
 import com.bestrecharge.app.data.repository.UserPreferenceRepository;
-import com.bestrecharge.app.engine.CurrencyMath;
 import com.bestrecharge.app.engine.UserPreferences;
-import com.bestrecharge.app.BestRechargeApp;
 
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -43,11 +41,15 @@ public class ProfileViewModel extends AndroidViewModel {
         simRepository.setPrimarySim(simId);
     }
 
-    public void refreshBaselineCatalog() {
+    public void clearAllStoredData(Runnable onComplete) {
         Executors.newSingleThreadExecutor().execute(() -> {
             AppDatabase db = AppDatabase.getInstance(getApplication());
-            db.rechargePlanDao().insertAll(BestRechargeApp.buildStandardPlanCatalog(CurrencyMath.todayIsoDate()));
-            db.offerDao().insertAll(BestRechargeApp.buildBaselineOfferRules(CurrencyMath.defaultActiveExpiryDate()));
+            db.rechargePlanDao().deleteAll();
+            db.offerDao().deleteAll();
+            db.savingsRecordDao().deleteAll();
+            db.userPreferenceDao().deleteAll();
+            db.simProfileDao().deleteAllSims();
+            if (onComplete != null) onComplete.run();
         });
     }
 }

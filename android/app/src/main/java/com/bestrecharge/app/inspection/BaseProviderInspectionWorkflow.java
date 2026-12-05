@@ -1,13 +1,8 @@
 package com.bestrecharge.app.inspection;
 
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
-import android.graphics.Path;
-import android.os.Build;
-import android.util.DisplayMetrics;
 import android.util.Log;
-import android.view.accessibility.AccessibilityNodeInfo;
 
 import com.bestrecharge.app.data.local.entities.OfferEntity;
 import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
@@ -18,9 +13,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * BaseProviderInspectionWorkflow provides the shared multi-tab, deep-scroll accessibility
- * inspection engine, popup/CAPTCHA/network-error handling, sensitive screen protection,
- * overlay guidance HUD synchronization, and checkout automation used by all telecom adapters.
+ * BaseProviderInspectionWorkflow coordinates multi-tab, deep-scroll inspection,
+ * popup/CAPTCHA/network-error handling, sensitive screen protection, timeout/retry
+ * tracking, and overlay guidance HUD across all supported provider adapters.
  */
 public abstract class BaseProviderInspectionWorkflow implements ProviderNavigationWorkflow {
 
@@ -52,12 +47,19 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
     ) {
         if (service == null || session == null || snapshot == null) return false;
 
+        if (ProviderSessionManager.getInstance().isTimedOut()) {
+            ProviderSessionManager.getInstance().failSession("Inspection timed out while waiting for provider UI.");
+            InspectionOverlayManager.getInstance().hideOverlay();
+            return true;
+        }
+
         long now = System.currentTimeMillis();
         if (now - lastActionTime < ACTION_INTERVAL_MS) {
             return false;
         }
         lastActionTime = now;
         totalInspectionSteps++;
+        ProviderSessionManager.getInstance().recordActivity();
 
         String opCode = getProviderCode();
         String opName = getDisplayName();
@@ -69,7 +71,7 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
 
         // 1. Privacy Guard: immediately pause on passwords, OTPs, PINs, or CVVs
         if (screenType == ProviderScreenClassifier.ScreenType.SENSITIVE_AUTH) {
-            InspectionStateManager.getInstance().markSensitiveScreenPaused(session, snapshot.sensitiveReason);
+            ProviderSessionManager.getInstance().pauseSession(snapshot.sensitiveReason);
             InspectionOverlayManager.getInstance().updateStage(
                     "Paused for privacy (" + snapshot.sensitiveReason + "). Complete manually.",
                     session.getCollectedPlansCount(),
@@ -78,12 +80,12 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             return true;
         }
 
-        // 2. Check for CAPTCHA / Login Blockers / Network Errors
+        // 2. Check for CAPTCHA / Network Errors
         String combinedLower = String.join(" ", snapshot.getAllVisibleTexts()).toLowerCase();
         if (combinedLower.contains("captcha") || combinedLower.contains("verify you are human")) {
-            InspectionStateManager.getInstance().markSensitiveScreenPaused(session, "CAPTCHA verification required");
+            ProviderSessionManager.getInstance().pauseSession("CAPTCHA verification required");
             InspectionOverlayManager.getInstance().updateStage(
-                    "Paused: Please solve verification check manually to continue.",
+                    "Paused: Solve verification check manually to continue.",
                     session.getCollectedPlansCount(),
                     session.getCollectedOffersCount()
             );
@@ -93,13 +95,14 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
                 || combinedLower.contains("connection failed")) {
             AccessibilityNodeExtractor.ExtractedElement retryBtn = snapshot.findElementContaining("retry");
             if (retryBtn == null) retryBtn = snapshot.findElementContaining("try again");
-            if (retryBtn != null && totalInspectionSteps < 10) {
-                clickNodeAt(service, retryBtn);
+            if (retryBtn != null && ProviderSessionManager.getInstance().canRetry()) {
+                ProviderSessionManager.getInstance().incrementRetry();
+                ProviderNavigationController.clickNode(service, retryBtn);
                 return true;
             }
             InspectionStateManager.getInstance().updateStage(session,
                     ProviderInspectionSession.Status.NAVIGATING,
-                    opName + " network issue detected — tap Retry in provider app.",
+                    opName + " network issue — retry inside provider app.",
                     session.progressPercent);
             return true;
         }
@@ -109,19 +112,19 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             return handleCheckoutAutomation(service, session, snapshot, combinedLower);
         }
 
-        // 4. Dismiss non-blocking promotional splash popups if blocking navigation
+        // 4. Dismiss blocking splash popups
         AccessibilityNodeExtractor.ExtractedElement dismissBtn = findPopupDismissButton(snapshot);
         if (dismissBtn != null && screenType == ProviderScreenClassifier.ScreenType.POPUP_DIALOG) {
-            clickNodeAt(service, dismissBtn);
+            ProviderNavigationController.clickNode(service, dismissBtn);
             return true;
         }
 
-        // 5. Extract all visible plans & offers on the current viewport
-        List<RechargePlanEntity> plans = ScreenContentParser.extractPlans(snapshot, opCode);
-        List<OfferEntity> offers = ScreenContentParser.extractOffers(snapshot, opCode);
+        // 5. Extract & Validate Plans/Offers cleanly (zero fabrication)
+        List<RechargePlanEntity> plans = ProviderOfferParser.extractPlans(snapshot, opCode);
+        List<OfferEntity> offers = ProviderOfferParser.extractOffers(snapshot, opCode);
 
         if (!plans.isEmpty() || !offers.isEmpty()) {
-            OfferExtractionCoordinator.saveInspectedData(service, session, plans, offers, null);
+            ProviderInspectionRepository.saveValidatedInspectionData(service, session, plans, offers, null);
         }
 
         InspectionOverlayManager.getInstance().updateStage(
@@ -130,28 +133,27 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
                 session.getCollectedOffersCount()
         );
 
-        // 6. Capture Terms & Conditions modal cleanly via Close/X button (NEVER invoke GLOBAL_ACTION_BACK)
+        // 6. Terms modal dismissal via Close/X button (never trigger GLOBAL_ACTION_BACK)
         if (screenType == ProviderScreenClassifier.ScreenType.TERMS_AND_CONDITIONS || isTermsModalShowing(snapshot)) {
             String allText = String.join("\n", snapshot.getAllVisibleTexts());
-            OfferExtractionCoordinator.saveInspectedData(service, session, null, null, allText);
+            ProviderInspectionRepository.saveValidatedInspectionData(service, session, null, null, allText);
 
             AccessibilityNodeExtractor.ExtractedElement closeBtn = findCloseOrXButton(snapshot);
             if (closeBtn != null) {
-                clickNodeAt(service, closeBtn);
+                ProviderNavigationController.clickNode(service, closeBtn);
                 return true;
             }
         }
 
-        // 7. Enter Recharge or Offers section from Home Dashboard
+        // 7. Navigate from Home Dashboard into Recharge or Offers
         if (screenType == ProviderScreenClassifier.ScreenType.HOME_DASHBOARD) {
             AccessibilityNodeExtractor.ExtractedElement offersBanner = snapshot.findElementContaining("view all offers");
             if (offersBanner == null) offersBanner = snapshot.findElementContaining("offers");
             if (offersBanner != null && !visitedTabs.contains("home_offers")) {
                 visitedTabs.add("home_offers");
                 InspectionStateManager.getInstance().updateStage(session,
-                        ProviderInspectionSession.Status.NAVIGATING,
-                        "Opening " + opName + " offers...", 25);
-                clickNodeAt(service, offersBanner);
+                        ProviderInspectionSession.Status.NAVIGATING, "Opening " + opName + " offers...", 25);
+                ProviderNavigationController.clickNode(service, offersBanner);
                 return true;
             }
 
@@ -159,33 +161,32 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             if (rechargeBtn != null && !visitedTabs.contains("home_recharge")) {
                 visitedTabs.add("home_recharge");
                 InspectionStateManager.getInstance().updateStage(session,
-                        ProviderInspectionSession.Status.NAVIGATING,
-                        "Opening " + opName + " recharge plans...", 30);
-                clickNodeAt(service, rechargeBtn);
+                        ProviderInspectionSession.Status.NAVIGATING, "Opening " + opName + " recharge...", 30);
+                ProviderNavigationController.clickNode(service, rechargeBtn);
                 return true;
             }
         }
 
-        // 8. Visit unvisited offers banner if present
+        // 8. Visit offers banner if visible
         AccessibilityNodeExtractor.ExtractedElement viewAllOffers = snapshot.findElementContaining("view all offers");
         if (viewAllOffers != null && !visitedTabs.contains("view all offers")) {
             visitedTabs.add("view all offers");
-            clickNodeAt(service, viewAllOffers);
+            ProviderNavigationController.clickNode(service, viewAllOffers);
             return true;
         }
 
-        // 9. Vertical scroll through current tab
+        // 9. Bounded vertical scroll
         if (scrollAttemptsInCurrentTab < 4) {
             scrollAttemptsInCurrentTab++;
             InspectionStateManager.getInstance().updateStage(session,
                     ProviderInspectionSession.Status.EXTRACTING,
                     "Scrolling " + opName + " list (" + scrollAttemptsInCurrentTab + "/4)...",
                     Math.min(90, 30 + totalInspectionSteps * 3));
-            scrollForward(service);
+            ProviderNavigationController.scrollForward(service);
             return true;
         }
 
-        // 10. Switch to next unvisited horizontal category tab
+        // 10. Switch horizontal tab
         AccessibilityNodeExtractor.ExtractedElement nextTab = findNextUnvisitedTab(snapshot);
         if (nextTab != null) {
             String tabLabel = nextTab.getEffectiveLabel().toLowerCase();
@@ -196,18 +197,18 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
                     ProviderInspectionSession.Status.NAVIGATING,
                     "Switching to " + nextTab.getEffectiveLabel() + " tab...",
                     Math.min(90, 40 + totalInspectionSteps * 2));
-            clickNodeAt(service, nextTab);
+            ProviderNavigationController.clickNode(service, nextTab);
             return true;
         }
 
-        // 11. Graceful completion after exhaustive crawl
+        // 11. Graceful completion
         if (totalInspectionSteps >= 14 || (session.getCollectedPlansCount() >= 5 && session.getCollectedOffersCount() >= 3)) {
             finishInspection(service, session);
             return true;
         }
 
         if (totalInspectionSteps < 20) {
-            scrollForward(service);
+            ProviderNavigationController.scrollForward(service);
             return true;
         }
 
@@ -222,7 +223,6 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             String allScreenText
     ) {
         int targetAmt = (int) Math.round(session.targetAmount);
-
         boolean onCheckoutPage = allScreenText.contains("amount payable") ||
                 allScreenText.contains("payable") ||
                 allScreenText.contains("select payment") ||
@@ -233,45 +233,40 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             session.checkoutPageReached = true;
             String paymentMethod = session.recommendedPayment != null ? session.recommendedPayment : "UPI";
             InspectionOverlayManager.getInstance().updateStage(
-                    "Checkout ready for ₹" + targetAmt + "! Complete via " + paymentMethod + ".",
-                    session.getCollectedPlansCount(),
-                    session.getCollectedOffersCount()
+                    "Checkout ready for ₹" + targetAmt + "! Select " + paymentMethod + ".",
+                    session.getCollectedPlansCount(), session.getCollectedOffersCount()
             );
             return true;
         }
 
         AccessibilityNodeExtractor.ExtractedElement planElem = snapshot.findElementContaining("₹" + targetAmt);
-        if (planElem == null) {
-            planElem = snapshot.findElementContaining(String.valueOf(targetAmt));
-        }
+        if (planElem == null) planElem = snapshot.findElementContaining(String.valueOf(targetAmt));
 
         if (planElem != null) {
             InspectionOverlayManager.getInstance().updateStage(
                     "Selecting ₹" + targetAmt + " recharge plan...",
-                    session.getCollectedPlansCount(),
-                    session.getCollectedOffersCount()
+                    session.getCollectedPlansCount(), session.getCollectedOffersCount()
             );
-            clickNodeAt(service, planElem);
+            ProviderNavigationController.clickNode(service, planElem);
             return true;
         }
 
         if (totalInspectionSteps < 8) {
-            scrollForward(service);
+            ProviderNavigationController.scrollForward(service);
             return true;
         }
 
         InspectionOverlayManager.getInstance().updateStage(
-                "Tap ₹" + targetAmt + " plan manually or use Done to view deal.",
-                session.getCollectedPlansCount(),
-                session.getCollectedOffersCount()
+                "Tap ₹" + targetAmt + " manually or tap Done to return.",
+                session.getCollectedPlansCount(), session.getCollectedOffersCount()
         );
         return false;
     }
 
     protected void finishInspection(AccessibilityService service, ProviderInspectionSession session) {
-        InspectionStateManager.getInstance().markCompleted(session);
-        String summary = "Found " + session.getCollectedPlansCount() + " plans & " +
-                session.getCollectedOffersCount() + " verified offers/coupons.";
+        ProviderSessionManager.getInstance().completeSession();
+        String summary = "Extracted " + session.getCollectedPlansCount() + " plans & " +
+                session.getCollectedOffersCount() + " offers.";
         InspectionOverlayManager.getInstance().showCelebration(summary, () -> bringBestRechargeToForeground(service));
     }
 
@@ -308,7 +303,6 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
     protected AccessibilityNodeExtractor.ExtractedElement findNextUnvisitedTab(AccessibilityNodeExtractor.ScreenSnapshot snapshot) {
         List<String> allTargets = new ArrayList<>(getPlanTabs());
         allTargets.addAll(getOfferTabs());
-
         for (AccessibilityNodeExtractor.ExtractedElement e : snapshot.elements) {
             String text = e.getEffectiveLabel().toLowerCase().trim();
             for (String target : allTargets) {
@@ -320,70 +314,6 @@ public abstract class BaseProviderInspectionWorkflow implements ProviderNavigati
             }
         }
         return null;
-    }
-
-    protected void clickNodeAt(AccessibilityService service, AccessibilityNodeExtractor.ExtractedElement elem) {
-        if (service == null || elem == null) return;
-        try {
-            AccessibilityNodeInfo root = service.getRootInActiveWindow();
-            if (root == null) return;
-            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(elem.getEffectiveLabel());
-            if (nodes != null) {
-                for (AccessibilityNodeInfo node : nodes) {
-                    if (node.isClickable()) {
-                        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                        return;
-                    }
-                    AccessibilityNodeInfo parent = node.getParent();
-                    while (parent != null) {
-                        if (parent.isClickable()) {
-                            parent.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                            return;
-                        }
-                        parent = parent.getParent();
-                    }
-                }
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Click node failed: " + e.getMessage());
-        }
-    }
-
-    protected void scrollForward(AccessibilityService service) {
-        if (service == null) return;
-        try {
-            AccessibilityNodeInfo root = service.getRootInActiveWindow();
-            if (root != null) {
-                List<AccessibilityNodeInfo> scrollables = new ArrayList<>();
-                collectScrollables(root, scrollables, 0);
-                for (AccessibilityNodeInfo node : scrollables) {
-                    if (node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
-                        return;
-                    }
-                }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                DisplayMetrics dm = service.getResources().getDisplayMetrics();
-                float x = dm.widthPixels / 2f;
-                Path path = new Path();
-                path.moveTo(x, dm.heightPixels * 0.72f);
-                path.lineTo(x, dm.heightPixels * 0.28f);
-                GestureDescription.Builder builder = new GestureDescription.Builder();
-                builder.addStroke(new GestureDescription.StrokeDescription(path, 50, 350));
-                service.dispatchGesture(builder.build(), null, null);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void collectScrollables(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> list, int depth) {
-        if (node == null || depth > 20) return;
-        if (node.isScrollable()) list.add(node);
-        int count = node.getChildCount();
-        for (int i = 0; i < count; i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            if (child != null) collectScrollables(child, list, depth + 1);
-        }
     }
 
     protected void bringBestRechargeToForeground(AccessibilityService service) {

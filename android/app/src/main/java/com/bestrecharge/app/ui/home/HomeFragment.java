@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.bestrecharge.app.R;
+import com.bestrecharge.app.data.local.DataStatuses;
 import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
 import com.bestrecharge.app.data.local.entities.SimProfileEntity;
 import com.bestrecharge.app.databinding.FragmentHomeBinding;
@@ -24,12 +25,15 @@ import com.bestrecharge.app.engine.DealBreakdown;
 import com.bestrecharge.app.engine.RechargePreference;
 import com.bestrecharge.app.engine.RecommendationEngine;
 import com.bestrecharge.app.inspection.ProviderInspectionManager;
+import com.bestrecharge.app.inspection.ProviderInspectionSession;
+import com.bestrecharge.app.inspection.ProviderSessionManager;
 import com.bestrecharge.app.telephony.SimDetectorManager;
 import com.bestrecharge.app.ui.deals.BestDealActivity;
 import com.bestrecharge.app.ui.dialogs.ChangeNumberDialog;
 import com.bestrecharge.app.ui.inspection.ProviderIntelligenceActivity;
 import com.bestrecharge.app.ui.main.MainActivity;
 import com.bestrecharge.app.ui.ocr.ScreenshotImportActivity;
+import com.bestrecharge.app.utils.ProviderAppLauncher;
 import com.bestrecharge.app.utils.TelecomRedirectionHelper;
 
 import java.util.ArrayList;
@@ -41,7 +45,7 @@ public class HomeFragment extends Fragment {
     private HomeViewModel viewModel;
     private List<SimProfileEntity> allSims;
     private SimProfileEntity currentSim;
-    private String currentPlanId = "vi_349_hero";
+    private String currentPlanId = null;
     private DealBreakdown currentTopDeal;
 
     private ActivityResultLauncher<String[]> telephonyPermissionLauncher;
@@ -61,8 +65,13 @@ public class HomeFragment extends Fragment {
                     }
                     if (granted) {
                         detectDeviceSims();
+                        if (getContext() != null) {
+                            SimDetectorManager.registerReactiveListeners(getContext(), createSimListener());
+                        }
                     } else {
-                        Toast.makeText(getContext(), "SIM permission denied. Tap Change to enter any number manually.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(),
+                                "Telephony permission denied. Tap Change to enter mobile number & operator manually.",
+                                Toast.LENGTH_LONG).show();
                     }
                 }
         );
@@ -98,25 +107,18 @@ public class HomeFragment extends Fragment {
         viewModel.getRecommendationResult().observe(getViewLifecycleOwner(), this::renderRecommendationResult);
 
         binding.btnAutoDetectSim.setOnClickListener(v -> checkAndDetectSim());
-
         binding.btnSwitchSim.setOnClickListener(v -> showDualSimSwitcher());
 
-        binding.btnChangeNumber.setOnClickListener(v -> {
-            if (getContext() != null) {
-                new ChangeNumberDialog(getContext(), currentSim, selectedSim -> {
-                    currentSim = selectedSim;
-                    bindSimDetails(selectedSim);
-                    Toast.makeText(getContext(), "Updated active number (" + selectedSim.operatorName + ")", Toast.LENGTH_SHORT).show();
-                }).show();
-            }
-        });
+        binding.btnChangeNumber.setOnClickListener(v -> openChangeNumberDialog());
 
-        binding.btnProviderHandsetAction.setOnClickListener(v -> handleProviderHandsetAction());
-        binding.cardProviderAppStatus.setOnClickListener(v -> handleProviderHandsetAction());
+        binding.btnOpenProviderDirect.setOnClickListener(v -> openConfiguredProviderApp());
+        binding.btnProviderHandsetAction.setOnClickListener(v -> handleProviderInspectionAction());
+        binding.cardProviderAppStatus.setOnClickListener(v -> handleProviderInspectionAction());
 
         binding.chipGroupPreferences.setOnCheckedStateChangeListener((group, checkedIds) -> handleMultiPreferencesChanged(checkedIds));
 
         binding.btnResetHomeFilters.setOnClickListener(v -> resetPreferenceChips());
+        binding.btnEmptyInspectProvider.setOnClickListener(v -> startActivity(new Intent(getContext(), ProviderIntelligenceActivity.class)));
 
         binding.btnInspectDeal.setOnClickListener(v -> openBestDealScreen());
         binding.cardTopDeal.setOnClickListener(v -> openBestDealScreen());
@@ -137,6 +139,17 @@ public class HomeFragment extends Fragment {
 
         if (getContext() != null && SimDetectorManager.hasTelephonyPermissions(getContext())) {
             detectDeviceSims();
+            SimDetectorManager.registerReactiveListeners(getContext(), createSimListener());
+        }
+    }
+
+    private void openChangeNumberDialog() {
+        if (getContext() != null) {
+            new ChangeNumberDialog(getContext(), currentSim, selectedSim -> {
+                currentSim = selectedSim;
+                bindSimDetails(selectedSim);
+                Toast.makeText(getContext(), "Updated active number (" + selectedSim.operatorName + ")", Toast.LENGTH_SHORT).show();
+            }).show();
         }
     }
 
@@ -145,20 +158,17 @@ public class HomeFragment extends Fragment {
         String[] labels = new String[allSims.size()];
         for (int i = 0; i < allSims.size(); i++) {
             SimProfileEntity s = allSims.get(i);
-            String num = (s.mobileNumber != null && !s.mobileNumber.isEmpty()) ? "+91 " + s.mobileNumber : "Number Unavailable";
+            String num = (s.mobileNumber != null && !s.mobileNumber.isEmpty()) ? "+" + s.countryCode + " " + s.mobileNumber : "Unavailable";
             labels[i] = s.simSlot + ": " + s.operatorName + " (" + num + ")";
         }
         new androidx.appcompat.app.AlertDialog.Builder(getContext())
                 .setTitle("Switch Active SIM")
-                .setItems(labels, (d, idx) -> {
-                    SimProfileEntity chosen = allSims.get(idx);
-                    viewModel.setPrimarySim(chosen.id);
-                })
+                .setItems(labels, (d, idx) -> viewModel.setPrimarySim(allSims.get(idx).id))
                 .show();
     }
 
     private void openBestDealScreen() {
-        if (currentTopDeal == null) return;
+        if (currentTopDeal == null || currentPlanId == null) return;
         Intent intent = new Intent(getContext(), BestDealActivity.class);
         intent.putExtra("PLAN_ID", currentPlanId);
         startActivity(intent);
@@ -170,68 +180,109 @@ public class HomeFragment extends Fragment {
     }
 
     private void bindSimDetails(SimProfileEntity sim) {
-        binding.tvSimSlot.setText(sim.simSlot != null ? sim.simSlot.toUpperCase() : "ACTIVE RECHARGE");
-        String rawNum = sim.mobileNumber != null ? sim.mobileNumber.replaceAll("[^0-9]", "") : "";
-        String numberDisplay;
-        if (rawNum.length() == 10) {
-            numberDisplay = "+91 " + rawNum.substring(0, 5) + " " + rawNum.substring(5);
-        } else if (!rawNum.isEmpty()) {
-            numberDisplay = "+91 " + rawNum;
+        if (binding == null || sim == null) return;
+        String slotHeader = (sim.simSlot != null ? sim.simSlot.toUpperCase() : "SIM 1")
+                + (sim.simState != null && !"UNKNOWN".equals(sim.simState) ? " • " + sim.simState : "");
+        binding.tvSimSlot.setText(slotHeader);
+
+        String cc = (sim.countryCode != null && !sim.countryCode.isEmpty()) ? "+" + sim.countryCode : "+91";
+        String rawNum = sim.mobileNumber != null ? sim.mobileNumber.trim() : "";
+        if (!rawNum.isEmpty()) {
+            binding.tvMobileNumber.setText(cc + " " + rawNum);
         } else {
-            numberDisplay = "Number Unavailable (Tap Change)";
+            binding.tvMobileNumber.setText("Mobile number unavailable from SIM information.");
         }
-        binding.tvMobileNumber.setText(numberDisplay);
-        String opName = sim.operatorName != null ? sim.operatorName : "Vodafone Idea (Vi)";
-        String circleName = sim.circleName != null ? sim.circleName : "Pan India";
-        String sourceTag = SimProfileEntity.STATE_USER_CONFIRMED.equals(sim.detectionState) ? " • Verified"
-                : (SimProfileEntity.STATE_NUMBER_AVAILABLE.equals(sim.detectionState) ? " • Auto-Detected"
-                : (SimProfileEntity.STATE_SIM_NOT_AVAILABLE.equals(sim.detectionState) ? " • No Hardware SIM" : " • Number Unavailable"));
-        binding.tvOperatorCircle.setText(opName + " • " + circleName + (sim.isPrepaid ? " (Prepaid)" : " (Postpaid)") + sourceTag);
+
+        String opName = (sim.operatorName != null && !sim.operatorName.isEmpty()) ? sim.operatorName : "Operator Unverified";
+        String circleName = (sim.circleName != null && !sim.circleName.isEmpty()) ? sim.circleName : "Select Circle";
+        String billing = SimProfileEntity.BILLING_UNKNOWN.equals(sim.subscriptionType)
+                ? ""
+                : (" (" + sim.subscriptionType + ")");
+        String mccTag = (sim.mccMnc != null && !sim.mccMnc.isEmpty()) ? " • " + sim.mccMnc : "";
+
+        binding.tvOperatorCircle.setText(opName + " • " + circleName + billing + mccTag);
+        binding.tvSimSourceBadge.setText(sim.sourceIndicator != null ? sim.sourceIndicator : DataStatuses.SOURCE_NOT_AVAILABLE);
 
         updateProviderHandsetStatus();
         viewModel.setOperator(sim.operatorCode);
     }
 
     private void updateProviderHandsetStatus() {
-        if (currentSim == null || getContext() == null) return;
-        String op = (currentSim.operatorCode != null && !"UNKNOWN".equalsIgnoreCase(currentSim.operatorCode))
-                ? currentSim.operatorCode.toUpperCase() : "VI";
-        String opName = TelecomRedirectionHelper.getOperatorDisplayName(op);
-        boolean installed = TelecomRedirectionHelper.isProviderAppInstalled(getContext(), op);
-        boolean a11yReady = ProviderInspectionManager.getInstance(getContext()).isAccessibilityServiceEnabled();
+        if (currentSim == null || getContext() == null || binding == null) return;
+        String rawOp = currentSim.operatorCode;
+        if (rawOp == null || rawOp.trim().isEmpty() || "UNKNOWN".equalsIgnoreCase(rawOp)) {
+            binding.tvProviderHandsetStatus.setText("Telecom operator unrecognized. Tap Change to select Vi, Jio, Airtel or BSNL.");
+            binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.on_surface_muted, null));
+            binding.btnOpenProviderDirect.setText("Select");
+            binding.btnProviderHandsetAction.setText("Inspector");
+            return;
+        }
+        String op = rawOp.trim().toUpperCase();
 
-        if (installed && a11yReady) {
-            binding.tvProviderHandsetStatus.setText("● " + opName + " installed • Guided inspection ready");
-            binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.savings_green_dark, null));
-            binding.btnProviderHandsetAction.setText("Inspect " + opName);
-        } else if (installed) {
-            binding.tvProviderHandsetStatus.setText("● " + opName + " installed • Enable Accessibility for auto-scan");
+        ProviderAppLauncher.AppDiscoveryInfo info = ProviderAppLauncher.discoverProviderApp(getContext(), op);
+        boolean a11yReady = ProviderInspectionManager.getInstance(getContext()).isAccessibilityServiceEnabled();
+        ProviderInspectionSession paused = ProviderSessionManager.getInstance().getActiveSession();
+
+        if (!info.isInstalled) {
+            binding.tvProviderHandsetStatus.setText(info.statusMessage);
             binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.on_surface_muted, null));
-            binding.btnProviderHandsetAction.setText("Setup Scan");
+            binding.btnOpenProviderDirect.setText("Install");
+            binding.btnProviderHandsetAction.setText("Inspector");
+        } else if (!info.canLaunch) {
+            binding.tvProviderHandsetStatus.setText(info.statusMessage);
+            binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.warning_amber, null));
+            binding.btnOpenProviderDirect.setText("Open");
+            binding.btnProviderHandsetAction.setText("Inspector");
         } else {
-            binding.tvProviderHandsetStatus.setText("⚠️ " + opName + " not installed on device (Offline tariff active)");
-            binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.on_surface_muted, null));
-            binding.btnProviderHandsetAction.setText("Install App");
+            String openLabel = "Open " + op;
+            binding.btnOpenProviderDirect.setText(openLabel);
+            if (paused != null && paused.isActive()) {
+                binding.tvProviderHandsetStatus.setText("● Active " + paused.providerCode + " inspection (" + paused.getCollectedPlansCount() + " plans, " + paused.getCollectedOffersCount() + " offers)");
+                binding.btnProviderHandsetAction.setText("Resume");
+            } else if (a11yReady) {
+                binding.tvProviderHandsetStatus.setText("● " + info.statusMessage + " • Accessibility Enabled");
+                binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.savings_green_dark, null));
+                binding.btnProviderHandsetAction.setText("Inspect");
+            } else {
+                binding.tvProviderHandsetStatus.setText("● " + info.statusMessage + " • Enable Accessibility to scan");
+                binding.tvProviderHandsetStatus.setTextColor(getResources().getColor(R.color.on_surface_muted, null));
+                binding.btnProviderHandsetAction.setText("Setup");
+            }
         }
     }
 
-    private void handleProviderHandsetAction() {
+    private void openConfiguredProviderApp() {
         if (currentSim == null || getContext() == null) return;
-        String op = (currentSim.operatorCode != null && !"UNKNOWN".equalsIgnoreCase(currentSim.operatorCode))
-                ? currentSim.operatorCode.toUpperCase() : "VI";
-        boolean installed = TelecomRedirectionHelper.isProviderAppInstalled(getContext(), op);
-
-        if (installed) {
-            startActivity(new Intent(getContext(), ProviderIntelligenceActivity.class));
-        } else {
-            TelecomRedirectionHelper.openPlayStore(getContext(), TelecomRedirectionHelper.getPackageForOperator(op));
+        String rawOp = currentSim.operatorCode;
+        if (rawOp == null || rawOp.trim().isEmpty() || "UNKNOWN".equalsIgnoreCase(rawOp)) {
+            openChangeNumberDialog();
+            return;
         }
+        String op = rawOp.trim().toUpperCase();
+        ProviderAppLauncher.AppDiscoveryInfo info = ProviderAppLauncher.discoverProviderApp(getContext(), op);
+        if (!info.isInstalled) {
+            TelecomRedirectionHelper.openPlayStore(getContext(), info.packageName);
+            return;
+        }
+        if (!ProviderAppLauncher.launchAppMain(getContext(), op)) {
+            Toast.makeText(getContext(), "Failed to launch " + ProviderAppLauncher.getDisplayName(op), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleProviderInspectionAction() {
+        if (getContext() == null) return;
+        ProviderInspectionSession paused = ProviderSessionManager.getInstance().getActiveSession();
+        if (paused != null && paused.isActive()) {
+            ProviderInspectionManager.getInstance(getContext()).resumeInspection();
+            return;
+        }
+        startActivity(new Intent(getContext(), ProviderIntelligenceActivity.class));
     }
 
     private void handleMultiPreferencesChanged(List<Integer> checkedIds) {
         if (currentSim == null) return;
         String op = (currentSim.operatorCode != null && !"UNKNOWN".equalsIgnoreCase(currentSim.operatorCode))
-                ? currentSim.operatorCode : "VI";
+                ? currentSim.operatorCode : "ALL";
 
         RechargePreference pref = new RechargePreference();
         pref.operatorCode = op;
@@ -240,7 +291,6 @@ public class HomeFragment extends Fragment {
         if (checkedIds == null || checkedIds.isEmpty()) {
             pref.dataAllowance = RechargePreference.DataAllowance.ANY;
             pref.priority = RechargePreference.RankingPriority.BEST_OVERALL_VALUE;
-            triggerProcessingAnimation("Evaluating all plans across data, validity & cashback...");
             viewModel.setRechargePreference(pref);
             return;
         }
@@ -251,102 +301,70 @@ public class HomeFragment extends Fragment {
             activeIds.remove(Integer.valueOf(R.id.chip_pref_all));
         }
 
-        List<String> activeFilterNames = new ArrayList<>();
+        if (activeIds.contains(R.id.chip_pref_under_100)) pref.maxBudget = 100.0;
+        else if (activeIds.contains(R.id.chip_pref_under_200)) pref.maxBudget = 200.0;
+        else if (activeIds.contains(R.id.chip_pref_under_300)) pref.maxBudget = 300.0;
+        else if (activeIds.contains(R.id.chip_pref_under_500)) pref.maxBudget = 500.0;
 
-        // Strict budget limits (tightest selected cap applies)
-        if (activeIds.contains(R.id.chip_pref_under_100)) {
-            pref.maxBudget = 100.0;
-            activeFilterNames.add("Under ₹100");
-        } else if (activeIds.contains(R.id.chip_pref_under_200)) {
-            pref.maxBudget = 200.0;
-            activeFilterNames.add("Under ₹200");
-        } else if (activeIds.contains(R.id.chip_pref_under_300)) {
-            pref.maxBudget = 300.0;
-            activeFilterNames.add("Under ₹300");
-        } else if (activeIds.contains(R.id.chip_pref_under_500)) {
-            pref.maxBudget = 500.0;
-            activeFilterNames.add("Under ₹500");
-        }
-
-        // Data & Validity Category (strict matching)
         if (activeIds.contains(R.id.chip_pref_validity)) {
             pref.dataAllowance = RechargePreference.DataAllowance.VALIDITY_ONLY;
             pref.priority = RechargePreference.RankingPriority.MAXIMUM_VALIDITY;
-            activeFilterNames.add("Validity Only");
         } else if (activeIds.contains(R.id.chip_pref_3_gb)) {
             pref.dataAllowance = RechargePreference.DataAllowance.GB_3_DAY;
-            activeFilterNames.add("3 GB/day");
         } else if (activeIds.contains(R.id.chip_pref_2_gb)) {
             pref.dataAllowance = RechargePreference.DataAllowance.GB_2_DAY;
-            activeFilterNames.add("2+ GB/day");
         } else if (activeIds.contains(R.id.chip_pref_1_5_gb)) {
             pref.dataAllowance = RechargePreference.DataAllowance.GB_1_5_DAY;
-            activeFilterNames.add("1.5+ GB/day");
         } else if (activeIds.contains(R.id.chip_pref_1_gb)) {
             pref.dataAllowance = RechargePreference.DataAllowance.GB_1_DAY;
-            activeFilterNames.add("1+ GB/day");
         } else if (activeIds.contains(R.id.chip_pref_daily_data)) {
             pref.dataAllowance = RechargePreference.DataAllowance.DAILY_DATA;
-            activeFilterNames.add("Daily Data");
         }
 
-        // Minimum Validity threshold (longest selected requirement applies)
-        if (activeIds.contains(R.id.chip_pref_annual)) {
-            pref.minValidityDays = 365;
-            activeFilterNames.add("365 Days");
-        } else if (activeIds.contains(R.id.chip_pref_long_term)) {
-            pref.minValidityDays = 84;
-            activeFilterNames.add("84+ Days");
-        } else if (activeIds.contains(R.id.chip_pref_56_days)) {
-            pref.minValidityDays = 56;
-            activeFilterNames.add("56+ Days");
-        } else if (activeIds.contains(R.id.chip_pref_28_days)) {
-            pref.minValidityDays = 28;
-            activeFilterNames.add("28+ Days");
-        }
+        if (activeIds.contains(R.id.chip_pref_annual)) pref.minValidityDays = 365;
+        else if (activeIds.contains(R.id.chip_pref_long_term)) pref.minValidityDays = 84;
+        else if (activeIds.contains(R.id.chip_pref_56_days)) pref.minValidityDays = 56;
+        else if (activeIds.contains(R.id.chip_pref_28_days)) pref.minValidityDays = 28;
 
-        if (activeIds.contains(R.id.chip_pref_unlimited_calls)) {
-            pref.unlimitedCallsRequired = true;
-            activeFilterNames.add("Unlimited Calls");
-        }
-        if (activeIds.contains(R.id.chip_pref_ott)) {
-            pref.ottRequired = true;
-            activeFilterNames.add("OTT Included");
-        }
+        if (activeIds.contains(R.id.chip_pref_unlimited_calls)) pref.unlimitedCallsRequired = true;
+        if (activeIds.contains(R.id.chip_pref_ott)) pref.ottRequired = true;
 
         if (activeIds.contains(R.id.chip_pref_max_cashback)) {
             pref.priority = RechargePreference.RankingPriority.MAXIMUM_CASHBACK;
-            activeFilterNames.add("Max Cashback");
         } else if (activeIds.contains(R.id.chip_pref_lowest_cost)) {
             pref.priority = RechargePreference.RankingPriority.LOWEST_EFFECTIVE_COST;
-            activeFilterNames.add("Lowest Cost");
         }
 
-        String filterDesc = android.text.TextUtils.join(" • ", activeFilterNames);
-        triggerProcessingAnimation("Filtering: " + (filterDesc.isEmpty() ? "best deals" : filterDesc) + "...");
         viewModel.setRechargePreference(pref);
-    }
-
-    private void triggerProcessingAnimation(String statusText) {
-        binding.cardProcessingState.setVisibility(View.VISIBLE);
-        binding.tvProcessingStatus.setText(statusText);
-
-        binding.cardProcessingState.postDelayed(() -> {
-            if (binding != null) {
-                binding.cardProcessingState.setVisibility(View.GONE);
-            }
-        }, 450);
     }
 
     private void renderRecommendationResult(RecommendationEngine.RecommendationResult result) {
         if (binding == null || result == null) return;
         binding.cardProcessingState.setVisibility(View.GONE);
 
-        if (result.matchingPlansCount == 0 || result.topDeal == null || result.topDeal.rechargePlan == null) {
+        if (result.totalPlansEvaluated == 0) {
             this.currentTopDeal = null;
+            this.currentPlanId = null;
             binding.cardTopDeal.setVisibility(View.GONE);
             binding.tvTopDealHeading.setVisibility(View.GONE);
             binding.cardNoMatchingPlan.setVisibility(View.VISIBLE);
+            binding.tvEmptyPlanTitle.setText("No inspected or added plans available yet.");
+            binding.tvEmptyPlanDesc.setText("Inspect your installed telecom app or add real tariff plans in Compare to calculate optimal deals.");
+            binding.btnEmptyInspectProvider.setVisibility(View.VISIBLE);
+            binding.btnResetHomeFilters.setVisibility(View.GONE);
+            return;
+        }
+
+        if (result.matchingPlansCount == 0 || result.topDeal == null || result.topDeal.rechargePlan == null) {
+            this.currentTopDeal = null;
+            this.currentPlanId = null;
+            binding.cardTopDeal.setVisibility(View.GONE);
+            binding.tvTopDealHeading.setVisibility(View.GONE);
+            binding.cardNoMatchingPlan.setVisibility(View.VISIBLE);
+            binding.tvEmptyPlanTitle.setText("No plans match your selected preferences.");
+            binding.tvEmptyPlanDesc.setText("Adjust your budget, validity, or daily data filters to see matching plans.");
+            binding.btnEmptyInspectProvider.setVisibility(View.GONE);
+            binding.btnResetHomeFilters.setVisibility(View.VISIBLE);
             return;
         }
 
@@ -360,7 +378,7 @@ public class HomeFragment extends Fragment {
         this.currentTopDeal = deal;
         RechargePlanEntity plan = deal.rechargePlan;
         currentPlanId = plan.id;
-        String opName = plan.operatorName != null ? plan.operatorName : "Vi";
+        String opName = plan.operatorName != null ? plan.operatorName : plan.operatorCode;
 
         binding.tvTopDealHeading.setText("TOP RECOMMENDED DEAL FOR " + opName.toUpperCase());
         binding.tvDealBadgeLabel.setText(deal.actionLabel != null ? deal.actionLabel : "BEST DEAL");
@@ -404,12 +422,16 @@ public class HomeFragment extends Fragment {
 
     private void detectDeviceSims() {
         if (getContext() == null) return;
-        SimDetectorManager.detectSimCards(getContext(), new SimDetectorManager.OnSimDetectedListener() {
+        SimDetectorManager.detectSimCards(getContext(), createSimListener());
+    }
+
+    private SimDetectorManager.OnSimDetectedListener createSimListener() {
+        return new SimDetectorManager.OnSimDetectedListener() {
             @Override
             public void onSimsDetected(List<SimProfileEntity> detectedSims) {
                 if (getActivity() == null) return;
                 getActivity().runOnUiThread(() -> {
-                    if (detectedSims != null && !detectedSims.isEmpty()) {
+                    if (detectedSims != null && !detectedSims.isEmpty() && binding != null) {
                         SimProfileEntity primary = detectedSims.get(0);
                         for (SimProfileEntity s : detectedSims) {
                             if (s.isPrimary) {
@@ -419,30 +441,28 @@ public class HomeFragment extends Fragment {
                         }
                         currentSim = primary;
                         bindSimDetails(primary);
-
-                        if (SimProfileEntity.STATE_SIM_NOT_AVAILABLE.equals(primary.detectionState)) {
-                            Toast.makeText(getContext(), "No SIM card detected in slots. Enter any number manually.", Toast.LENGTH_SHORT).show();
-                        } else if (primary.mobileNumber == null || primary.mobileNumber.isEmpty()) {
-                            Toast.makeText(getContext(), primary.operatorName + " (" + primary.simSlot + ") detected. Carrier didn't expose phone number; tap Change to set.", Toast.LENGTH_SHORT).show();
-                        }
                     }
                 });
             }
 
             @Override
-            public void onPermissionNeeded() {
+            public void onPermissionDenied() {
                 if (getActivity() == null) return;
-                getActivity().runOnUiThread(() ->
-                        Toast.makeText(getContext(), "Telephony permission needed to read hardware SIM card.", Toast.LENGTH_SHORT).show());
+                getActivity().runOnUiThread(() -> {
+                    if (getContext() != null) {
+                        Toast.makeText(getContext(), "Telephony permission required to read hardware SIM.", Toast.LENGTH_SHORT).show();
+                    }
+                });
             }
 
             @Override
             public void onError(String message) {
                 if (getActivity() == null) return;
-                getActivity().runOnUiThread(() ->
-                        Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show());
+                getActivity().runOnUiThread(() -> {
+                    if (getContext() != null) Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
+                });
             }
-        });
+        };
     }
 
     @Override

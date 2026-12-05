@@ -69,6 +69,9 @@ dependencies {
     // Background Synchronization
     implementation 'androidx.work:work-runtime:2.9.1'
 
+    // Open-Source Phone Number Parsing & Country Validation (Apache 2.0, F-Droid safe)
+    implementation 'com.googlecode.libphonenumber:libphonenumber:8.13.50'
+
     // Unit Testing
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.14.2'

@@ -124,9 +124,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Number Not Set (Tap Change)"
+                        android:text="Mobile number unavailable from SIM information."
                         android:textColor="@color/hero_card_text"
-                        android:textSize="18sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
@@ -147,14 +147,28 @@
 
                     <TextView
                         android:id="@+id/tv_operator_circle"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:background="@color/hero_card_chip_bg"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="Vodafone Idea (Vi) • Select Circle"
+                        android:text="Detect SIM or enter number"
                         android:textColor="@color/hero_card_text"
                         android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tv_sim_source_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@color/hero_card_chip_bg"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="4dp"
+                        android:text="NOT AVAILABLE"
+                        android:textColor="@color/secondary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -187,11 +201,20 @@
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_open_provider_direct"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Open App"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_provider_handset_action"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
-                    android:text="Inspect App"
+                    android:text="Inspect"
                     android:textSize="11sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -410,6 +433,7 @@
                 android:padding="20dp">
 
                 <TextView
+                    android:id="@+id/tv_empty_plan_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="No plans match your selected preferences."
@@ -418,6 +442,7 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tv_empty_plan_desc"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
@@ -426,13 +451,27 @@
                     android:textColor="@color/on_surface_muted"
                     android:textSize="12sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_reset_home_filters"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Reset Preferences" />
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_empty_inspect_provider"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:text="Inspect Provider" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_reset_home_filters"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Reset Filters" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

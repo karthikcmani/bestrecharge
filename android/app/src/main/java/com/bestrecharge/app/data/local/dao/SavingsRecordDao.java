@@ -32,4 +32,7 @@ public interface SavingsRecordDao {
 
     @Query("DELETE FROM savings_records WHERE id = :recordId")
     void delete(String recordId);
+
+    @Query("DELETE FROM savings_records")
+    void deleteAll();
 }

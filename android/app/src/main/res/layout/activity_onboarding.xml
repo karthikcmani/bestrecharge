@@ -36,8 +36,8 @@
             android:id="@+id/et_onboarding_mobile"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:inputType="phone"
-            android:text="98478 37607" />
+            android:hint="Enter mobile number (optional)"
+            android:inputType="phone" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <TextView

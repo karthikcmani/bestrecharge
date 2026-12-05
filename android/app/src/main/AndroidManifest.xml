@@ -15,20 +15,33 @@
         <package android:name="com.jio.myjio" />
         <package android:name="com.myairtelapp" />
         <package android:name="in.co.bsnl" />
-        <!-- Payment / UPI Wallets -->
+        <package android:name="com.bsnl.csapp" />
+
+        <!-- Payment / UPI Applications -->
         <package android:name="net.one97.paytm" />
         <package android:name="com.phonepe.app" />
         <package android:name="com.google.android.apps.nbu.paisa.user" />
         <package android:name="in.org.npci.upiapp" />
         <package android:name="in.amazon.mShop.android.shopping" />
-        <!-- App Links & Intent Filter schemes -->
+        <package android:name="com.dreamplug.androidapp" />
+        <package android:name="com.mobikwik_new" />
+
+        <!-- UPI Intent Discovery & Deep Link Resolution -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="myvi" />
+            <data android:scheme="myvi" android:host="myvi.in" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="myvodafone" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -83,7 +96,7 @@
             android:label="@string/provider_intelligence"
             android:parentActivityName=".ui.main.MainActivity" />
 
-        <!-- Guided Provider Inspection Accessibility Service (Section 6 & 14) -->
+        <!-- Guided Provider Inspection Accessibility Service (preserves component path) -->
         <service
             android:name=".inspection.ProviderInspectionService"
             android:exported="true"

@@ -90,36 +90,75 @@ public class ProviderIntelligenceActivity extends AppCompatActivity {
         boolean a11yEnabled = manager.isAccessibilityServiceEnabled();
         binding.cardA11yOnboarding.setVisibility(a11yEnabled ? View.GONE : View.VISIBLE);
 
-        // Vi Status
-        boolean viInstalled = manager.isProviderAppInstalled("VI");
-        binding.tvViStatus.setText(viInstalled ?
-                (a11yEnabled ? "Application: Installed • Inspection Ready" : "Application: Installed • Requires Accessibility") :
-                "Application: Not Installed (Tariff sourcing active)");
-        binding.tvViStatus.setTextColor(getResources().getColor(
-                viInstalled ? com.bestrecharge.app.R.color.savings_green_dark : com.bestrecharge.app.R.color.on_surface_muted, null
-        ));
-        binding.btnInspectVi.setEnabled(viInstalled);
+        bindProviderCard("VI", "Vi", binding.tvViStatus, binding.btnInspectVi, a11yEnabled);
+        bindProviderCard("JIO", "Jio", binding.tvJioStatus, binding.btnInspectJio, a11yEnabled);
+        bindProviderCard("AIRTEL", "Airtel", binding.tvAirtelStatus, binding.btnInspectAirtel, a11yEnabled);
+        bindProviderCard("BSNL", "BSNL", binding.tvBsnlStatus, binding.btnInspectBsnl, a11yEnabled);
+    }
 
-        // Jio Status
-        boolean jioInstalled = manager.isProviderAppInstalled("JIO");
-        binding.tvJioStatus.setText(jioInstalled ? "Application: Installed • Inspection Ready" : "Application: Not Installed");
-        binding.btnInspectJio.setEnabled(jioInstalled);
+    private void bindProviderCard(
+            String opCode,
+            String shortLabel,
+            android.widget.TextView tvStatus,
+            com.google.android.material.button.MaterialButton btnAction,
+            boolean a11yEnabled
+    ) {
+        com.bestrecharge.app.utils.ProviderAppLauncher.AppDiscoveryInfo info =
+                com.bestrecharge.app.utils.ProviderAppLauncher.discoverProviderApp(this, opCode);
+        ProviderInspectionSession active =
+                com.bestrecharge.app.inspection.ProviderSessionManager.getInstance().getActiveSession();
+        boolean isPausedForThis = active != null
+                && opCode.equalsIgnoreCase(active.providerCode)
+                && active.status == ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN;
 
-        // Airtel Status
-        boolean airtelInstalled = manager.isProviderAppInstalled("AIRTEL");
-        binding.tvAirtelStatus.setText(airtelInstalled ? "Application: Installed • Inspection Ready" : "Application: Not Installed");
-        binding.btnInspectAirtel.setEnabled(airtelInstalled);
-
-        // BSNL Status
-        boolean bsnlInstalled = manager.isProviderAppInstalled("BSNL");
-        binding.tvBsnlStatus.setText(bsnlInstalled ? "Application: Installed • Inspection Ready" : "Application: Not Installed");
-        binding.btnInspectBsnl.setEnabled(bsnlInstalled);
+        if (!info.isInstalled) {
+            tvStatus.setText("Not Installed on Device • Tap to open App Store");
+            tvStatus.setTextColor(getResources().getColor(com.bestrecharge.app.R.color.on_surface_muted, null));
+            btnAction.setText("Install " + shortLabel);
+            btnAction.setEnabled(true);
+        } else if (!info.isEnabled) {
+            tvStatus.setText(info.statusMessage);
+            tvStatus.setTextColor(getResources().getColor(com.bestrecharge.app.R.color.on_surface_muted, null));
+            btnAction.setText("Disabled");
+            btnAction.setEnabled(false);
+        } else {
+            String suffix = isPausedForThis ? " • Session Paused"
+                    : (a11yEnabled ? " • Inspection Ready" : " • Enable Accessibility");
+            tvStatus.setText("Installed v" + info.versionName + suffix);
+            tvStatus.setTextColor(getResources().getColor(com.bestrecharge.app.R.color.savings_green_dark, null));
+            btnAction.setText(isPausedForThis ? "Resume " + shortLabel : "Inspect " + shortLabel);
+            btnAction.setEnabled(info.canLaunch);
+        }
     }
 
     private void triggerInspection(String providerCode) {
+        com.bestrecharge.app.utils.ProviderAppLauncher.AppDiscoveryInfo info =
+                com.bestrecharge.app.utils.ProviderAppLauncher.discoverProviderApp(this, providerCode);
+        if (!info.isInstalled) {
+            Toast.makeText(this, info.statusMessage + " Opening app store...", Toast.LENGTH_SHORT).show();
+            com.bestrecharge.app.utils.ProviderAppLauncher.openAppStore(this, providerCode);
+            return;
+        }
+        if (!info.isEnabled || !info.canLaunch) {
+            Toast.makeText(this, info.statusMessage, Toast.LENGTH_LONG).show();
+            return;
+        }
+
         if (!manager.isAccessibilityServiceEnabled()) {
             Toast.makeText(this, "Please enable the BestRecharge Accessibility Service first", Toast.LENGTH_LONG).show();
             startActivity(manager.getAccessibilitySettingsIntent());
+            return;
+        }
+
+        ProviderInspectionSession existing =
+                com.bestrecharge.app.inspection.ProviderSessionManager.getInstance().getActiveSession();
+        if (existing != null
+                && providerCode.equalsIgnoreCase(existing.providerCode)
+                && existing.status == ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN) {
+            com.bestrecharge.app.inspection.ProviderSessionManager.getInstance()
+                    .resumeSession("Resuming " + providerCode + " offer inspection...");
+            com.bestrecharge.app.utils.ProviderAppLauncher.launchAppMain(this, providerCode);
+            Toast.makeText(this, "Resuming paused " + providerCode + " inspection...", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -135,11 +174,13 @@ public class ProviderIntelligenceActivity extends AppCompatActivity {
             return;
         }
 
-        if (session.isActive()) {
+        if (session.isActive() || session.status == ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN) {
             binding.cardInspectionProgress.setVisibility(View.VISIBLE);
             binding.cardInspectionSummary.setVisibility(View.GONE);
 
-            binding.tvProgressProviderTitle.setText("Inspecting " + session.providerCode + " Offers");
+            String titlePrefix = session.status == ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN
+                    ? "Paused (" + session.providerCode + ")" : "Inspecting " + session.providerCode + " Offers";
+            binding.tvProgressProviderTitle.setText(titlePrefix);
             binding.tvProgressPercentage.setText(session.progressPercent + "%");
             binding.progressIndicator.setProgress(session.progressPercent);
             binding.tvProgressStageDesc.setText(session.currentStage);
@@ -147,6 +188,7 @@ public class ProviderIntelligenceActivity extends AppCompatActivity {
             binding.tvMetricPlans.setText("📦 Plans: " + session.getCollectedPlansCount());
             binding.tvMetricOffers.setText("🏷️ Offers: " + session.getCollectedOffersCount());
             binding.tvMetricTerms.setText("📜 Terms: " + session.getCollectedTermsCount());
+            updateProviderCards();
         } else if (session.status == ProviderInspectionSession.Status.COMPLETED) {
             binding.cardInspectionProgress.setVisibility(View.GONE);
             binding.cardInspectionSummary.setVisibility(View.VISIBLE);

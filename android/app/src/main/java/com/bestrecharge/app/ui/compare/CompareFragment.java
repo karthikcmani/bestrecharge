@@ -121,14 +121,17 @@ public class CompareFragment extends Fragment implements PlanAdapter.OnPlanActio
         binding.chipGroupCompareFilters.setOnCheckedStateChangeListener((group, checkedIds) -> applyFiltersAndSort());
 
         binding.btnTriggerCompare.setOnClickListener(v -> showComparisonDialog());
+        binding.fabAddPlan.setOnClickListener(v -> showAddManualPlanDialog());
 
         new SimRepository(requireActivity().getApplication())
                 .getPrimarySimProfile()
                 .observe(getViewLifecycleOwner(), sim -> {
                     if (sim != null) {
                         activeSim = sim;
+                        String code = (sim.countryCode != null && !sim.countryCode.isEmpty())
+                                ? "+" + sim.countryCode : "+91";
                         String num = (sim.mobileNumber != null && !sim.mobileNumber.isEmpty())
-                                ? "+91 " + sim.mobileNumber : "Number not set";
+                                ? code + " " + sim.mobileNumber : "Number not set";
                         binding.tvCompareActiveSim.setText("Checking for: " + sim.operatorName + " (" + num + ")");
                     }
                 });
@@ -137,7 +140,11 @@ public class CompareFragment extends Fragment implements PlanAdapter.OnPlanActio
             if (getContext() != null) {
                 new ChangeNumberDialog(getContext(), activeSim, selectedSim -> {
                     activeSim = selectedSim;
-                    binding.tvCompareActiveSim.setText("Checking for: " + selectedSim.operatorName + " (+91 " + selectedSim.mobileNumber + ")");
+                    String code = (selectedSim.countryCode != null && !selectedSim.countryCode.isEmpty())
+                            ? "+" + selectedSim.countryCode : "+91";
+                    String num = (selectedSim.mobileNumber != null && !selectedSim.mobileNumber.isEmpty())
+                            ? code + " " + selectedSim.mobileNumber : "Number not set";
+                    binding.tvCompareActiveSim.setText("Checking for: " + selectedSim.operatorName + " (" + num + ")");
                     selectedOperator = selectedSim.operatorCode != null ? selectedSim.operatorCode : "VI";
                     checkOperatorChip(selectedOperator);
                     applyFiltersAndSort();
@@ -213,8 +220,103 @@ public class CompareFragment extends Fragment implements PlanAdapter.OnPlanActio
         });
 
         adapter.setPlans(filtered);
-        binding.tvCompareEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
-        binding.rvPlans.setVisibility(filtered.isEmpty() ? View.GONE : View.VISIBLE);
+        if (currentPlans.isEmpty()) {
+            binding.tvCompareEmpty.setText("No recharge plans stored yet.\nRun Guided Provider Inspection on Home or tap 'Add Plan' below.");
+            binding.tvCompareEmpty.setVisibility(View.VISIBLE);
+            binding.rvPlans.setVisibility(View.GONE);
+        } else if (filtered.isEmpty()) {
+            binding.tvCompareEmpty.setText("No plans match your selected preferences or search filter.");
+            binding.tvCompareEmpty.setVisibility(View.VISIBLE);
+            binding.rvPlans.setVisibility(View.GONE);
+        } else {
+            binding.tvCompareEmpty.setVisibility(View.GONE);
+            binding.rvPlans.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showAddManualPlanDialog() {
+        if (getContext() == null) return;
+        android.widget.LinearLayout container = new android.widget.LinearLayout(getContext());
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        final String[] ops = {"VI", "JIO", "AIRTEL", "BSNL"};
+        final String[] opNames = {"Vodafone Idea (Vi)", "Reliance Jio", "Bharti Airtel", "BSNL"};
+        android.widget.Spinner spinnerOp = new android.widget.Spinner(getContext());
+        spinnerOp.setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_spinner_dropdown_item, opNames));
+        if (activeSim != null && activeSim.operatorCode != null) {
+            for (int i = 0; i < ops.length; i++) {
+                if (ops[i].equalsIgnoreCase(activeSim.operatorCode)) {
+                    spinnerOp.setSelection(i);
+                    break;
+                }
+            }
+        }
+        container.addView(spinnerOp);
+
+        android.widget.EditText etPrice = new android.widget.EditText(getContext());
+        etPrice.setHint("Plan Price (₹, e.g. 299)");
+        etPrice.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        container.addView(etPrice);
+
+        android.widget.EditText etValidity = new android.widget.EditText(getContext());
+        etValidity.setHint("Validity (Days, e.g. 28)");
+        etValidity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        container.addView(etValidity);
+
+        android.widget.EditText etDailyData = new android.widget.EditText(getContext());
+        etDailyData.setHint("Daily Data (GB, e.g. 1.5 or 0 for validity pack)");
+        etDailyData.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        container.addView(etDailyData);
+
+        android.widget.EditText etDesc = new android.widget.EditText(getContext());
+        etDesc.setHint("Benefits / OTT (optional)");
+        container.addView(etDesc);
+
+        new androidx.appcompat.app.AlertDialog.Builder(getContext())
+                .setTitle("Add Verified Tariff Plan")
+                .setView(container)
+                .setPositiveButton("Save Plan", (dialog, which) -> {
+                    String priceStr = etPrice.getText().toString().trim();
+                    String valStr = etValidity.getText().toString().trim();
+                    String dataStr = etDailyData.getText().toString().trim();
+                    String descStr = etDesc.getText().toString().trim();
+                    try {
+                        double price = Double.parseDouble(priceStr);
+                        int days = Integer.parseInt(valStr);
+                        double dailyGb = dataStr.isEmpty() ? 0.0 : Double.parseDouble(dataStr);
+                        if (price <= 0 || days <= 0 || dailyGb < 0) {
+                            android.widget.Toast.makeText(getContext(), "Enter valid positive price and validity.", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        int opIdx = spinnerOp.getSelectedItemPosition();
+                        String opCode = ops[opIdx];
+                        String opName = opNames[opIdx];
+                        String category = dailyGb <= 0.0 ? "VALIDITY_ONLY"
+                                : (days >= 300 ? "ANNUAL" : (days >= 70 ? "LONG_VALIDITY" : "UNLIMITED"));
+                        String id = "manual_" + opCode.toLowerCase() + "_" + (int) price + "_" + days + "d_" + System.currentTimeMillis();
+                        String now = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+                        String benefitDesc = descStr.isEmpty() ? opName + " ₹" + (int) price : descStr;
+
+                        RechargePlanEntity entity = new RechargePlanEntity(
+                                id, opCode, opName, "ALL", price, days, dailyGb, dailyGb * days,
+                                "Unlimited Calls", 100, "", category, benefitDesc,
+                                "User Manual Entry", now, true,
+                                now, com.bestrecharge.app.data.local.DataStatuses.USER_PROVIDED,
+                                com.bestrecharge.app.data.local.DataStatuses.VALIDITY_ACTIVE, 1.0
+                        );
+                        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() ->
+                                com.bestrecharge.app.data.local.AppDatabase.getInstance(requireContext())
+                                        .rechargePlanDao().insert(entity)
+                        );
+                        android.widget.Toast.makeText(getContext(), "Added " + opName + " ₹" + (int) price, android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (NumberFormatException e) {
+                        android.widget.Toast.makeText(getContext(), "Please enter numeric values for price and days.", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override
