@@ -65,9 +65,11 @@ public class MainActivity extends AppCompatActivity {
             com.bestrecharge.app.BestRechargeApp.pendingCelebrationRecord = null;
             int immediateSaved = (int) Math.max(0, rec.originalMrp - rec.amountPaid);
             int expectedCb = (int) rec.expectedCashback;
+            String phoneText = (rec.mobileNumber != null && !rec.mobileNumber.trim().isEmpty())
+                    ? rec.mobileNumber : "Configured SIM";
             new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Recharge Initiated")
-                    .setMessage("Logged transaction for +91 " + rec.mobileNumber + ":\n\n" +
+                    .setMessage("Logged transaction for " + phoneText + ":\n\n" +
                             "• Original MRP: ₹" + (int) rec.originalMrp + "\n" +
                             "• Amount Paid: ₹" + (int) rec.amountPaid + " (Instant off: ₹" + immediateSaved + ")\n" +
                             "• Pending Cashback Claim: ₹" + expectedCb + "\n\n" +

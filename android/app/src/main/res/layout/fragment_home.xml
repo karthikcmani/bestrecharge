@@ -466,6 +466,14 @@
                         android:text="Inspect Provider" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_empty_add_plan"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:text="Add Plan" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_reset_home_filters"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"

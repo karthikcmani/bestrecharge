@@ -82,8 +82,8 @@ public class AccessibilityNodeExtractor {
         }
     }
 
-    private static final int MAX_DEPTH = 35;
-    private static final int MAX_ELEMENTS = 300;
+    private static final int MAX_DEPTH = 65;
+    private static final int MAX_ELEMENTS = 800;
 
     public static ScreenSnapshot extractSnapshot(AccessibilityNodeInfo root) {
         ScreenSnapshot snapshot = new ScreenSnapshot();

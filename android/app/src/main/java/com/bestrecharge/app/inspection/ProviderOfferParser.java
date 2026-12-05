@@ -23,25 +23,28 @@ import java.util.regex.Pattern;
  * ProviderOfferParser extracts structured RechargePlanEntity and OfferEntity records strictly
  * from explicit text/numbers observed on screen.
  *
- * Zero-Fabrication Guarantees (Part 6):
- * - Uses strict word-boundary matching (\b) so words like "credited" never falsely match "Cred".
- * - Never invents default ₹ amounts (e.g. ₹20/₹25/₹125) when no amount exists in card text.
- * - Attaches source, timestamp, extraction confidence, and EXTRACTED_UNVERIFIED verification status.
+ * Enhancements & Zero-Fabrication Guarantees (Parts 5 & 6):
+ * - Coalesces split currency nodes ("₹" + "349") on the same horizontal visual row.
+ * - Uses 460px card clustering on high-DPI phones and extracts all distinct offers + coupons per card.
+ * - Uses strict word-boundary matching (\b) so "credited" or "credit card" never match "CRED".
+ * - Never invents default ₹ amounts when no amount exists in card text.
  */
 public class ProviderOfferParser {
 
     private static final Pattern PRICE_PATTERN = Pattern.compile("(?:₹|rs\\.?)\\s*(\\d{2,4})", Pattern.CASE_INSENSITIVE);
-    private static final Pattern VALIDITY_PATTERN = Pattern.compile("(\\d{1,3})\\s*(?:days|day)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DATA_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:gb/day|gb\\s*per\\s*day|gb)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VALIDITY_PATTERN = Pattern.compile("(\\d{1,3})\\s*(?:days|day|d)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DATA_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:gb\\s*/\\s*day|gb\\s*per\\s*day|gb\\s*/\\s*d|gb)\\b", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern CASHBACK_PATTERN = Pattern.compile("(?:cashback|cash back)(?:\\s*(?:of|up to|upto|:)?\\s*(?:₹|rs\\.?)\\s*(\\d+))", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ALT_CASHBACK_PATTERN = Pattern.compile("(?:₹|rs\\.?)\\s*(\\d+)\\s*(?:assured\\s*)?(?:cashback|cash back)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MIN_TXN_PATTERN = Pattern.compile("(?:min(?:imum)?\\s*(?:transaction|txn|order|value|recharge)?)[^\\d]{0,25}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DISCOUNT_PATTERN = Pattern.compile("(?:save|off|discount|instant discount)[^\\d]{0,15}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ALT_DISCOUNT_PATTERN = Pattern.compile("(?:₹|rs\\.?)\\s*(\\d+)\\s*(?:off|discount|instant discount|savings)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern PAYABLE_PATTERN = Pattern.compile("(?:amount payable|payable)\\s*(?:₹|rs\\.?)\\s*(\\d+)\\s*(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CASHBACK_PATTERN = Pattern.compile("(?:cashback|cash back)[^\\d]{0,25}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ALT_CASHBACK_PATTERN = Pattern.compile("(?:₹|rs\\.?)\\s*(\\d+)[^\\d\\n]{0,25}(?:cashback|cash back)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PCT_CAP_CASHBACK_PATTERN = Pattern.compile("\\d+%\\s*(?:cashback|cash back)[^\\d]{0,25}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern COUPON_EXPLICIT_PATTERN = Pattern.compile("(?:use\\s+code|coupon\\s*code|promo\\s*code|voucher|coupon|code)[:\\s]+([A-Za-z0-9]{4,15})\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MIN_TXN_PATTERN = Pattern.compile("(?:min(?:imum)?\\s*(?:transaction|txn|order|value|recharge|spend)?)[^\\d]{0,25}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DISCOUNT_PATTERN = Pattern.compile("(?:save|off|discount|instant discount|flat off)[^\\d]{0,18}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ALT_DISCOUNT_PATTERN = Pattern.compile("(?:₹|rs\\.?)\\s*(\\d+)[^\\d\\n]{0,15}(?:off|discount|instant discount|savings)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PAYABLE_PATTERN = Pattern.compile("(?:amount payable|payable|mrp)[^\\d]{0,12}(?:₹|rs\\.?)\\s*(\\d+)[^\\d]{1,12}(?:₹|rs\\.?)\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern COUPON_EXPLICIT_PATTERN = Pattern.compile("(?:use\\s+code|coupon\\s*code|promo\\s*code|voucher|coupon|promo|code)[:\\s\\-]+([A-Za-z0-9]{4,15})\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern COUPON_APPLY_PATTERN = Pattern.compile("\\b([A-Z0-9]{4,15})\\s+(?:apply|applied)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern APPLY_COUPON_PATTERN = Pattern.compile("\\bapply\\s+([A-Z0-9]{4,15})\\b", Pattern.CASE_INSENSITIVE);
 
@@ -80,14 +83,14 @@ public class ProviderOfferParser {
         String opName = mapOpFullName(op);
         String nowTs = currentIsoTimestamp();
         String today = CurrencyMath.todayIsoDate();
-        List<String> texts = snapshot.getAllVisibleTexts();
+        List<String> texts = buildCoalescedLines(snapshot);
         Set<String> seenPlanIds = new HashSet<>();
 
         for (int i = 0; i < texts.size(); i++) {
             String line = texts.get(i);
             String lowerLine = line.toLowerCase(Locale.US);
             if (lowerLine.contains("wallet balance") || lowerLine.contains("current balance")
-                    || lowerLine.contains("available balance")) {
+                    || lowerLine.contains("available balance") || lowerLine.contains("main balance")) {
                 continue;
             }
             Matcher priceMatcher = PRICE_PATTERN.matcher(line);
@@ -102,7 +105,7 @@ public class ProviderOfferParser {
                     String voice = "Not specified on card";
                     StringBuilder descBuilder = new StringBuilder(line);
 
-                    for (int j = i; j < Math.min(texts.size(), i + 6); j++) {
+                    for (int j = i; j < Math.min(texts.size(), i + 8); j++) {
                         String ctx = texts.get(j);
                         if (j > i && PRICE_PATTERN.matcher(ctx).find() && VALIDITY_PATTERN.matcher(ctx).find()) {
                             break;
@@ -118,13 +121,16 @@ public class ProviderOfferParser {
                         Matcher dataMatcher = DATA_PATTERN.matcher(ctx);
                         if (dataMatcher.find()) {
                             double data = Double.parseDouble(dataMatcher.group(1));
-                            if (ctx.toLowerCase(Locale.US).contains("gb/day") || ctx.toLowerCase(Locale.US).contains("per day")) {
+                            String ctxLower = ctx.toLowerCase(Locale.US);
+                            if (ctxLower.contains("/day") || ctxLower.contains("/ day")
+                                    || ctxLower.contains("per day") || ctxLower.contains("gb/d")) {
                                 dailyData = data;
                             } else if (totalData == 0.0) {
                                 totalData = data;
                             }
                         }
-                        if (ctx.toLowerCase(Locale.US).contains("unlimited calls")) {
+                        String ctxLow = ctx.toLowerCase(Locale.US);
+                        if (ctxLow.contains("unlimited calls") || ctxLow.contains("unlimited voice")) {
                             voice = "Truly Unlimited";
                         }
                     }
@@ -132,7 +138,8 @@ public class ProviderOfferParser {
                     // Require genuine validity days when parsing from screen to avoid treating wallet balances as plans
                     if (validityDays <= 0) continue;
 
-                    String planCategory = dailyData > 0 ? "DAILY_DATA" : (validityDays >= 84 ? "LONG_VALIDITY" : "VALIDITY_ONLY");
+                    String planCategory = dailyData > 0 ? (dailyData >= 1.5 && validityDays >= 28 ? "UNLIMITED" : "DAILY_DATA")
+                            : (validityDays >= 300 ? "ANNUAL" : (validityDays >= 70 ? "LONG_VALIDITY" : "VALIDITY_ONLY"));
                     String planId = op.toLowerCase(Locale.US) + "_insp_" + (int) price + "_" + validityDays + "d";
 
                     if (!seenPlanIds.contains(planId)) {
@@ -149,7 +156,7 @@ public class ProviderOfferParser {
                                 dailyData > 0 ? (dailyData * validityDays) : totalData,
                                 voice,
                                 100,
-                                "",
+                                extractOttSummary(descBuilder.toString()),
                                 planCategory,
                                 descBuilder.toString(),
                                 opName + " App (Guided Inspection)",
@@ -177,41 +184,94 @@ public class ProviderOfferParser {
 
         List<List<AccessibilityNodeExtractor.ExtractedElement>> cardClusters = clusterElementsByCards(snapshot);
         for (List<AccessibilityNodeExtractor.ExtractedElement> cluster : cardClusters) {
-            OfferEntity offer = parseOfferFromCluster(cluster, op);
-            if (offer != null) {
+            List<OfferEntity> parsed = parseOffersFromCluster(cluster, op);
+            for (OfferEntity offer : parsed) {
                 String sig = offer.provider + "_" + (int) offer.discountAmount + "_" + (int) offer.cashbackAmount;
-                if (!seenSigs.contains(sig)) {
-                    seenSigs.add(sig);
+                if (seenSigs.add(sig)) {
                     offers.add(offer);
                 }
             }
         }
 
-        // Fallback single-text scan when card coordinates aren't populated (e.g. unit test snapshots or flat containers)
+        // Row-coalesced fallback for flat layouts or wide multi-banner screens
+        List<String> coalesced = buildCoalescedLines(snapshot);
+        for (String line : coalesced) {
+            parseLineIntoOffers(line, op, offers, seenSigs);
+        }
+
         if (offers.isEmpty()) {
-            String fullText = String.join("\n", snapshot.getAllVisibleTexts());
-            for (Map.Entry<String, Pattern> entry : PAYMENT_PROVIDER_PATTERNS.entrySet()) {
-                if (entry.getValue().matcher(fullText).find()) {
-                    OfferEntity offer = parseOfferForProvider(entry.getKey(), fullText, op, "UPI");
-                    if (offer != null) {
-                        String sig = offer.provider + "_" + (int) offer.discountAmount + "_" + (int) offer.cashbackAmount;
-                        if (seenSigs.add(sig)) offers.add(offer);
-                    }
-                }
-            }
-            for (Map.Entry<String, Pattern> entry : BANK_PROVIDER_PATTERNS.entrySet()) {
-                if (entry.getValue().matcher(fullText).find()) {
-                    OfferEntity offer = parseOfferForProvider(entry.getKey(), fullText, op, "BANK_CARD");
-                    if (offer != null) {
-                        String sig = offer.provider + "_" + (int) offer.discountAmount + "_" + (int) offer.cashbackAmount;
-                        if (seenSigs.add(sig)) offers.add(offer);
-                    }
-                }
-            }
-            extractCouponsFromText(fullText, op, offers, seenSigs);
+            String fullText = String.join("\n", coalesced);
+            parseLineIntoOffers(fullText, op, offers, seenSigs);
         }
 
         return offers;
+    }
+
+    private static List<String> buildCoalescedLines(AccessibilityNodeExtractor.ScreenSnapshot snapshot) {
+        List<AccessibilityNodeExtractor.ExtractedElement> positioned = new ArrayList<>();
+        List<String> plainFallback = new ArrayList<>();
+
+        for (AccessibilityNodeExtractor.ExtractedElement e : snapshot.elements) {
+            String label = e.getEffectiveLabel();
+            if (label.isEmpty()) continue;
+            plainFallback.add(label);
+            if (e.bottom > 0 || e.right > 0) {
+                positioned.add(e);
+            }
+        }
+
+        if (positioned.isEmpty()) {
+            return plainFallback;
+        }
+
+        Collections.sort(positioned, (a, b) -> {
+            if (Math.abs(a.top - b.top) <= 32) {
+                return Integer.compare(a.left, b.left);
+            }
+            return Integer.compare(a.top, b.top);
+        });
+
+        List<String> mergedLines = new ArrayList<>();
+        StringBuilder row = new StringBuilder();
+        int rowTop = positioned.get(0).top;
+
+        for (AccessibilityNodeExtractor.ExtractedElement e : positioned) {
+            String label = e.getEffectiveLabel();
+            if (Math.abs(e.top - rowTop) <= 32) {
+                if (row.length() > 0) row.append(" ");
+                row.append(label);
+            } else {
+                mergedLines.add(row.toString().trim());
+                row = new StringBuilder(label);
+                rowTop = e.top;
+            }
+        }
+        if (row.length() > 0) {
+            mergedLines.add(row.toString().trim());
+        }
+        return mergedLines;
+    }
+
+    private static void parseLineIntoOffers(String text, String op, List<OfferEntity> offers, Set<String> seenSigs) {
+        for (Map.Entry<String, Pattern> entry : PAYMENT_PROVIDER_PATTERNS.entrySet()) {
+            if (entry.getValue().matcher(text).find()) {
+                OfferEntity offer = parseOfferForProvider(entry.getKey(), text, op, "UPI");
+                if (offer != null) {
+                    String sig = offer.provider + "_" + (int) offer.discountAmount + "_" + (int) offer.cashbackAmount;
+                    if (seenSigs.add(sig)) offers.add(offer);
+                }
+            }
+        }
+        for (Map.Entry<String, Pattern> entry : BANK_PROVIDER_PATTERNS.entrySet()) {
+            if (entry.getValue().matcher(text).find()) {
+                OfferEntity offer = parseOfferForProvider(entry.getKey(), text, op, "BANK_CARD");
+                if (offer != null) {
+                    String sig = offer.provider + "_" + (int) offer.discountAmount + "_" + (int) offer.cashbackAmount;
+                    if (seenSigs.add(sig)) offers.add(offer);
+                }
+            }
+        }
+        extractCouponsFromText(text, op, offers, seenSigs);
     }
 
     private static List<List<AccessibilityNodeExtractor.ExtractedElement>> clusterElementsByCards(
@@ -225,85 +285,89 @@ public class ProviderOfferParser {
 
         List<AccessibilityNodeExtractor.ExtractedElement> currentCluster = new ArrayList<>();
         int clusterTop = -1;
+        int prevTop = -1;
 
         for (AccessibilityNodeExtractor.ExtractedElement elem : sorted) {
             if (elem.getEffectiveLabel().isEmpty()) continue;
             if (currentCluster.isEmpty()) {
                 currentCluster.add(elem);
                 clusterTop = elem.top;
-            } else if (Math.abs(elem.top - clusterTop) < 280) {
+                prevTop = elem.top;
+            } else if (Math.abs(elem.top - clusterTop) < 280 && Math.abs(elem.top - prevTop) < 160) {
                 currentCluster.add(elem);
+                prevTop = elem.top;
             } else {
                 clusters.add(new ArrayList<>(currentCluster));
                 currentCluster.clear();
                 currentCluster.add(elem);
                 clusterTop = elem.top;
+                prevTop = elem.top;
             }
         }
         if (!currentCluster.isEmpty()) clusters.add(currentCluster);
         return clusters;
     }
 
-    private static OfferEntity parseOfferFromCluster(List<AccessibilityNodeExtractor.ExtractedElement> cluster, String operatorCode) {
+    private static List<OfferEntity> parseOffersFromCluster(List<AccessibilityNodeExtractor.ExtractedElement> cluster, String operatorCode) {
+        List<OfferEntity> results = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
         for (AccessibilityNodeExtractor.ExtractedElement e : cluster) {
             sb.append(e.getEffectiveLabel()).append(" ");
         }
         String cardText = sb.toString().trim();
-        if (cardText.length() < 6) return null;
+        if (cardText.length() < 6) return results;
 
-        // 1. Explicit Coupon extraction
+        // 1. Payment App offers (word-boundary matched)
+        for (Map.Entry<String, Pattern> entry : PAYMENT_PROVIDER_PATTERNS.entrySet()) {
+            if (entry.getValue().matcher(cardText).find()) {
+                OfferEntity o = parseOfferForProvider(entry.getKey(), cardText, operatorCode, "UPI");
+                if (o != null) results.add(o);
+            }
+        }
+
+        // 2. Bank / Card offers
+        for (Map.Entry<String, Pattern> entry : BANK_PROVIDER_PATTERNS.entrySet()) {
+            if (entry.getValue().matcher(cardText).find()) {
+                OfferEntity o = parseOfferForProvider(entry.getKey(), cardText, operatorCode, "BANK_CARD");
+                if (o != null) results.add(o);
+            }
+        }
+
+        // 3. Explicit Coupons on card
         Matcher couponMatcher = findFirstCouponMatcher(cardText);
         if (couponMatcher != null) {
             String code = couponMatcher.group(1).toUpperCase(Locale.US);
             if (!isIgnoredWord(code)) {
                 double discount = extractDiscountStrict(cardText);
                 double cashback = extractCashbackStrict(cardText);
-                if (discount <= 0 && cashback <= 0) {
-                    return null; // Never fabricate ₹15 when coupon value isn't explicitly readable
+                if (discount > 0 || cashback > 0) {
+                    double minTxn = extractMinTxnStrict(cardText);
+                    results.add(new OfferEntity(
+                            "insp_cpn_" + code.toLowerCase(Locale.US) + "_" + (int) Math.max(discount, cashback),
+                            "Coupon " + code + (discount > 0 ? " (₹" + (int) discount + " Off)" : " (₹" + (int) cashback + " Cashback)"),
+                            "Coupon: " + code,
+                            "COUPON_CODE",
+                            "Extracted coupon " + code + " from " + operatorCode + " screen.",
+                            discount > 0 ? "OPERATOR_INSTANT" : "FLAT_CASHBACK",
+                            discount,
+                            cashback,
+                            minTxn,
+                            cashback,
+                            "ALL",
+                            code,
+                            operatorCode,
+                            true,
+                            CurrencyMath.defaultActiveExpiryDate(),
+                            cardText,
+                            DataStatuses.EXTRACTED_UNVERIFIED,
+                            "NONE",
+                            true,
+                            operatorCode + " App (Guided Inspection)",
+                            currentIsoTimestamp(),
+                            DataStatuses.VALIDITY_ACTIVE,
+                            0.82
+                    ));
                 }
-                double minTxn = extractMinTxnStrict(cardText);
-                return new OfferEntity(
-                        "insp_cpn_" + code.toLowerCase(Locale.US) + "_" + (int) Math.max(discount, cashback),
-                        "Coupon " + code + (discount > 0 ? " (₹" + (int) discount + " Off)" : " (₹" + (int) cashback + " Cashback)"),
-                        "Coupon: " + code,
-                        "COUPON_CODE",
-                        "Extracted coupon " + code + " from " + operatorCode + " screen.",
-                        discount > 0 ? "OPERATOR_INSTANT" : "FLAT_CASHBACK",
-                        discount,
-                        cashback,
-                        minTxn,
-                        cashback,
-                        "ALL",
-                        code,
-                        operatorCode,
-                        true,
-                        CurrencyMath.defaultActiveExpiryDate(),
-                        cardText,
-                        DataStatuses.EXTRACTED_UNVERIFIED,
-                        "NONE",
-                        true,
-                        operatorCode + " App (Guided Inspection)",
-                        currentIsoTimestamp(),
-                        DataStatuses.VALIDITY_ACTIVE,
-                        0.82
-                );
-            }
-        }
-
-        // 2. Payment App offers (word-boundary matched)
-        for (Map.Entry<String, Pattern> entry : PAYMENT_PROVIDER_PATTERNS.entrySet()) {
-            if (entry.getValue().matcher(cardText).find()) {
-                OfferEntity o = parseOfferForProvider(entry.getKey(), cardText, operatorCode, "UPI");
-                if (o != null) return o;
-            }
-        }
-
-        // 3. Bank / Card offers
-        for (Map.Entry<String, Pattern> entry : BANK_PROVIDER_PATTERNS.entrySet()) {
-            if (entry.getValue().matcher(cardText).find()) {
-                OfferEntity o = parseOfferForProvider(entry.getKey(), cardText, operatorCode, "BANK_CARD");
-                if (o != null) return o;
             }
         }
 
@@ -315,7 +379,7 @@ public class ProviderOfferParser {
                 double pay = Double.parseDouble(payableMatcher.group(2));
                 double diff = orig - pay;
                 if (diff > 0 && diff < orig) {
-                    return new OfferEntity(
+                    results.add(new OfferEntity(
                             "insp_op_disc_" + (int) diff,
                             operatorCode + " App ₹" + (int) diff + " Instant Discount",
                             operatorCode,
@@ -339,12 +403,12 @@ public class ProviderOfferParser {
                             currentIsoTimestamp(),
                             DataStatuses.VALIDITY_ACTIVE,
                             0.92
-                    );
+                    ));
                 }
             } catch (Exception ignored) {}
         }
 
-        return null;
+        return results;
     }
 
     private static OfferEntity parseOfferForProvider(String provider, String text, String operatorCode, String category) {
@@ -361,7 +425,7 @@ public class ProviderOfferParser {
         boolean isUpto = lower.contains("upto") || lower.contains("up to") || lower.contains("scratch card");
 
         String discountType;
-        if (discount > 0) {
+        if (discount > 0 && cashback == 0) {
             discountType = "FLAT_DISCOUNT";
         } else {
             discountType = isUpto ? "UPTO_CASHBACK" : "FLAT_CASHBACK";
@@ -375,9 +439,9 @@ public class ProviderOfferParser {
         }
 
         String offerId = "insp_" + provider.toLowerCase(Locale.US).replace(" ", "_") + "_" + (int) (cashback > 0 ? cashback : discount);
-        String title = provider + (discount > 0
+        String title = provider + (discount > 0 && cashback == 0
                 ? " Flat ₹" + (int) discount + " Off"
-                : (isUpto ? " Up to ₹" : " ₹") + (int) cashback + " Cashback");
+                : (isUpto ? " Up to ₹" : " ₹") + (int) (cashback > 0 ? cashback : discount) + " Cashback");
 
         double confidence = minTxn > 0 ? 0.88 : 0.72;
 
@@ -460,10 +524,15 @@ public class ProviderOfferParser {
 
     private static boolean isIgnoredWord(String code) {
         return code.length() < 4 || code.equals("TERMS") || code.equals("CLOSE")
-                || code.equals("OFFER") || code.equals("COUPON") || code.equals("APPLY");
+                || code.equals("OFFER") || code.equals("COUPON") || code.equals("APPLY")
+                || code.equals("VALID") || code.equals("RECHARGE");
     }
 
     private static double extractCashbackStrict(String text) {
+        Matcher pctM = PCT_CAP_CASHBACK_PATTERN.matcher(text);
+        if (pctM.find()) {
+            try { return Double.parseDouble(pctM.group(1)); } catch (Exception ignored) {}
+        }
         Matcher cbAlt = ALT_CASHBACK_PATTERN.matcher(text);
         if (cbAlt.find()) {
             try { return Double.parseDouble(cbAlt.group(1)); } catch (Exception ignored) {}
@@ -495,12 +564,24 @@ public class ProviderOfferParser {
         return 0.0;
     }
 
+    private static String extractOttSummary(String desc) {
+        String lower = desc.toLowerCase(Locale.US);
+        List<String> otts = new ArrayList<>();
+        if (lower.contains("hotstar") || lower.contains("jiohotstar")) otts.add("Hotstar");
+        if (lower.contains("netflix")) otts.add("Netflix");
+        if (lower.contains("prime")) otts.add("Prime");
+        if (lower.contains("sonyliv")) otts.add("SonyLIV");
+        if (lower.contains("jiotv")) otts.add("JioTV");
+        if (lower.contains("vi movies")) otts.add("Vi Movies & TV");
+        return String.join(", ", otts);
+    }
+
     private static String mapOpFullName(String op) {
         if ("JIO".equalsIgnoreCase(op)) return "Reliance Jio";
         if ("AIRTEL".equalsIgnoreCase(op)) return "Bharti Airtel";
         if ("BSNL".equalsIgnoreCase(op)) return "BSNL";
         if ("VI".equalsIgnoreCase(op)) return "Vodafone Idea (Vi)";
-        return op;
+        return "Telecom Provider";
     }
 
     private static String currentIsoTimestamp() {

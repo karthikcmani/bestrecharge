@@ -119,6 +119,11 @@ public class HomeFragment extends Fragment {
 
         binding.btnResetHomeFilters.setOnClickListener(v -> resetPreferenceChips());
         binding.btnEmptyInspectProvider.setOnClickListener(v -> startActivity(new Intent(getContext(), ProviderIntelligenceActivity.class)));
+        binding.btnEmptyAddPlan.setOnClickListener(v -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).navigateToTab(R.id.navigation_compare);
+            }
+        });
 
         binding.btnInspectDeal.setOnClickListener(v -> openBestDealScreen());
         binding.cardTopDeal.setOnClickListener(v -> openBestDealScreen());
@@ -137,9 +142,17 @@ public class HomeFragment extends Fragment {
             }
         });
 
-        if (getContext() != null && SimDetectorManager.hasTelephonyPermissions(getContext())) {
-            detectDeviceSims();
-            SimDetectorManager.registerReactiveListeners(getContext(), createSimListener());
+        if (getContext() != null) {
+            if (SimDetectorManager.hasTelephonyPermissions(getContext())) {
+                detectDeviceSims();
+                SimDetectorManager.registerReactiveListeners(getContext(), createSimListener());
+            } else {
+                android.content.SharedPreferences sp = getContext().getSharedPreferences("bestrecharge_prefs", android.content.Context.MODE_PRIVATE);
+                if (!sp.getBoolean("telephony_prompted", false)) {
+                    sp.edit().putBoolean("telephony_prompted", true).apply();
+                    checkAndDetectSim();
+                }
+            }
         }
     }
 
@@ -351,6 +364,7 @@ public class HomeFragment extends Fragment {
             binding.tvEmptyPlanTitle.setText("No inspected or added plans available yet.");
             binding.tvEmptyPlanDesc.setText("Inspect your installed telecom app or add real tariff plans in Compare to calculate optimal deals.");
             binding.btnEmptyInspectProvider.setVisibility(View.VISIBLE);
+            binding.btnEmptyAddPlan.setVisibility(View.VISIBLE);
             binding.btnResetHomeFilters.setVisibility(View.GONE);
             return;
         }
@@ -364,6 +378,7 @@ public class HomeFragment extends Fragment {
             binding.tvEmptyPlanTitle.setText("No plans match your selected preferences.");
             binding.tvEmptyPlanDesc.setText("Adjust your budget, validity, or daily data filters to see matching plans.");
             binding.btnEmptyInspectProvider.setVisibility(View.GONE);
+            binding.btnEmptyAddPlan.setVisibility(View.GONE);
             binding.btnResetHomeFilters.setVisibility(View.VISIBLE);
             return;
         }

@@ -75,7 +75,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="BestRecharge uses an explicitly scoped Android AccessibilityService solely to navigate and extract accessible recharge tariffs, discount coupons, and terms &amp; conditions from provider apps. It never accesses banking credentials, UPI PINs, or unrelated applications."
+                        android:text="BestRecharge uses a scoped Android AccessibilityService solely to navigate and extract recharge tariffs, coupons, and offers inside provider apps. It never accesses banking credentials or UPI PINs.\n\nAndroid 13+ tip: If the Accessibility toggle appears greyed out for direct/F-Droid installs, open Settings → Apps → BestRecharge → menu (⋮) → Allow restricted settings."
                         android:textColor="@color/on_surface_muted"
                         android:textSize="12sp" />
 

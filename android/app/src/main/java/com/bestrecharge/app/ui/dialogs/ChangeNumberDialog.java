@@ -73,7 +73,8 @@ public class ChangeNumberDialog extends Dialog {
                 binding.etDialogMobileNumber.setText(currentSim.mobileNumber);
                 binding.etDialogMobileNumber.setSelection(currentSim.mobileNumber.length());
             }
-            if (currentSim.countryIso != null) {
+            if (currentSim.countryIso != null
+                    && (!"UNKNOWN".equalsIgnoreCase(currentSim.operatorCode) || (currentSim.mobileNumber != null && !currentSim.mobileNumber.isEmpty()))) {
                 for (int i = 0; i < COUNTRY_REGIONS.length; i++) {
                     if (COUNTRY_REGIONS[i].equalsIgnoreCase(currentSim.countryIso)) {
                         binding.spinnerDialogCountry.setSelection(i);

@@ -185,8 +185,18 @@ public class OffersFragment extends Fragment implements OfferAdapter.OnOfferClic
         });
 
         adapter.setOffers(filtered);
-        binding.tvOffersEmpty.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
-        binding.rvOffers.setVisibility(filtered.isEmpty() ? View.GONE : View.VISIBLE);
+        if (allOffers.isEmpty()) {
+            binding.tvOffersEmpty.setText("No offers scanned or imported yet.\nRun Guided Provider Inspection or tap 'Import Screenshot / Text' below.");
+            binding.tvOffersEmpty.setVisibility(View.VISIBLE);
+            binding.rvOffers.setVisibility(View.GONE);
+        } else if (filtered.isEmpty()) {
+            binding.tvOffersEmpty.setText("No offers match your selected filters.");
+            binding.tvOffersEmpty.setVisibility(View.VISIBLE);
+            binding.rvOffers.setVisibility(View.GONE);
+        } else {
+            binding.tvOffersEmpty.setVisibility(View.GONE);
+            binding.rvOffers.setVisibility(View.VISIBLE);
+        }
     }
 
     @Override

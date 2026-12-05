@@ -176,4 +176,70 @@ public class AdversarialInspectionAndDataTest {
         assertEquals(349.0, best.potentialEffectiveCost, 0.001);
         assertEquals(0.0, best.totalPotentialSavings, 0.001);
     }
+
+    @Test
+    public void planParser_mergesSplitCurrencyNodesOnSameHorizontalRow() {
+        AccessibilityNodeExtractor.ScreenSnapshot snap = new AccessibilityNodeExtractor.ScreenSnapshot();
+        snap.packageName = "com.jio.myjio";
+
+        AccessibilityNodeExtractor.ExtractedElement rupee = new AccessibilityNodeExtractor.ExtractedElement();
+        rupee.text = "₹";
+        rupee.top = 400; rupee.bottom = 440; rupee.left = 60; rupee.right = 90;
+        snap.elements.add(rupee);
+
+        AccessibilityNodeExtractor.ExtractedElement amt = new AccessibilityNodeExtractor.ExtractedElement();
+        amt.text = "349";
+        amt.top = 402; amt.bottom = 442; amt.left = 95; amt.right = 180;
+        snap.elements.add(amt);
+
+        AccessibilityNodeExtractor.ExtractedElement specs = new AccessibilityNodeExtractor.ExtractedElement();
+        specs.text = "28D • 1.5 GB / day • Unlimited Calls";
+        specs.top = 470; specs.bottom = 510; specs.left = 60; specs.right = 900;
+        snap.elements.add(specs);
+
+        List<RechargePlanEntity> plans = ProviderDataValidator.validatePlans(
+                ProviderOfferParser.extractPlans(snap, "JIO")
+        );
+        assertEquals(1, plans.size());
+        assertEquals(349.0, plans.get(0).price, 0.01);
+        assertEquals(28, plans.get(0).validityDays);
+        assertEquals(1.5, plans.get(0).dailyDataGb, 0.01);
+    }
+
+    @Test
+    public void offerParser_extractsMultipleOffersAndPercentageCapOnTallCard() {
+        AccessibilityNodeExtractor.ScreenSnapshot snap = new AccessibilityNodeExtractor.ScreenSnapshot();
+        snap.packageName = "com.mventus.selfcare.activity";
+
+        String[] cardLines = {
+                "Paytm UPI: Get 5% cashback up to ₹50 on Vi",
+                "Minimum txn ₹299",
+                "Also apply code VI20 for ₹20 instant off"
+        };
+        int y = 300;
+        for (String line : cardLines) {
+            AccessibilityNodeExtractor.ExtractedElement el = new AccessibilityNodeExtractor.ExtractedElement();
+            el.text = line;
+            el.top = y; el.bottom = y + 40; el.left = 40; el.right = 980;
+            snap.elements.add(el);
+            y += 70; // 300 -> 370 -> 440 within a single offer card
+        }
+
+        List<OfferEntity> offers = ProviderDataValidator.validateOffers(
+                ProviderOfferParser.extractOffers(snap, "VI")
+        );
+        assertTrue("Expected both Paytm cashback and VI20 coupon", offers.size() >= 2);
+    }
+
+    @Test
+    public void screenClassifier_identifiesSplashAndCarrierHomeScreens() {
+        AccessibilityNodeExtractor.ScreenSnapshot splash = snapshotFromLines("com.mventus.selfcare.activity", "Loading...");
+        assertEquals(ProviderScreenClassifier.ScreenType.LOADING_SPLASH, ProviderScreenClassifier.classify(splash));
+
+        AccessibilityNodeExtractor.ScreenSnapshot home = snapshotFromLines(
+                "com.mventus.selfcare.activity",
+                "My Account", "Prepaid", "Recharge Now", "Offers", "Settings", "Support"
+        );
+        assertEquals(ProviderScreenClassifier.ScreenType.HOME_DASHBOARD, ProviderScreenClassifier.classify(home));
+    }
 }

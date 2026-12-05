@@ -57,7 +57,8 @@ public class ScreenshotImportActivity extends AppCompatActivity {
 
         binding.btnPickGallery.setOnClickListener(v -> galleryLauncher.launch("image/*"));
         binding.btnPasteClipboard.setOnClickListener(v -> pasteFromClipboardAndParse());
-        binding.btnLoadSampleOcr.setOnClickListener(v -> loadSampleViPaytmOcr());
+        binding.btnLoadSampleOcr.setText("Clear Fields");
+        binding.btnLoadSampleOcr.setOnClickListener(v -> clearOcrForm());
         binding.btnConfirmSaveOffer.setOnClickListener(v -> saveExtractedOffer());
 
         // Live rule parsing whenever user pastes or edits terms manually
@@ -135,19 +136,17 @@ public class ScreenshotImportActivity extends AppCompatActivity {
         Toast.makeText(this, "Parsed offer rules from clipboard!", Toast.LENGTH_SHORT).show();
     }
 
-    private void loadSampleViPaytmOcr() {
-        String sampleText = "terms & conditions\n" +
-                "- Offer valid on Vi recharge\n" +
-                "- Min assured cashback of ₹125\n" +
-                "- Applicable on min transaction value of ₹179\n" +
-                "- Eligibility for Cashback: complete payment on merchant app/website using Paytm UPI\n" +
-                "- Offer valid for Users who have not used Paytm anywhere in the last 60 days; flat ₹125 cashback.";
-
-        ParsedOffer parsed = ScreenshotOcrManager.parseExtractedText(sampleText);
-        currentParsed = parsed;
-        populateForm(parsed);
-        binding.tvOcrStatusNote.setText("Loaded example promotional terms into review form.");
-        Toast.makeText(this, "Loaded sample terms for preview", Toast.LENGTH_SHORT).show();
+    private void clearOcrForm() {
+        currentParsed = null;
+        isAutoPopulating = true;
+        binding.etExtractedTitle.setText("");
+        binding.etExtractedProvider.setText("");
+        binding.etExtractedCashback.setText("");
+        binding.etExtractedMinTxn.setText("");
+        binding.etExtractedEligibility.setText("");
+        binding.etExtractedTerms.setText("");
+        isAutoPopulating = false;
+        binding.tvOcrStatusNote.setText("Cleared. Pick a screenshot or paste copied promotional text to parse.");
     }
 
     private void populateForm(ParsedOffer offer) {
@@ -212,10 +211,12 @@ public class ScreenshotImportActivity extends AppCompatActivity {
                 true,
                 CurrencyMath.defaultActiveExpiryDate(),
                 terms,
-                "USER_IMPORTED",
+                com.bestrecharge.app.data.local.DataStatuses.USER_PROVIDED,
                 "NONE",
                 true
         );
+        entity.dataSource = "Screenshot / Clipboard Import";
+        entity.extractionConfidence = 1.0;
 
         new RechargeRepository(getApplication()).insertOffer(entity);
         Toast.makeText(this, "Offer saved to local database!", Toast.LENGTH_SHORT).show();

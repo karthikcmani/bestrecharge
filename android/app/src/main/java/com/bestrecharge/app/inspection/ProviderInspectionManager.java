@@ -49,18 +49,24 @@ public class ProviderInspectionManager {
         if (ProviderInspectionService.isServiceRunning()) {
             return true;
         }
-        String expectedServiceName = context.getPackageName() + "/" + ProviderInspectionService.class.getName();
+        String expectedId = context.getPackageName() + "/" + ProviderInspectionService.class.getName();
+        String shortId = context.getPackageName() + "/." + ProviderInspectionService.class.getName()
+                .replace(context.getPackageName() + ".", "");
+
         try {
-            String enabledServices = Settings.Secure.getString(
-                    context.getContentResolver(),
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            );
-            if (enabledServices != null && !enabledServices.isEmpty()) {
-                TextUtils.SimpleStringSplitter colonSplitter = new TextUtils.SimpleStringSplitter(':');
-                colonSplitter.setString(enabledServices);
-                while (colonSplitter.hasNext()) {
-                    if (colonSplitter.next().equalsIgnoreCase(expectedServiceName)) {
-                        return true;
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am != null && am.isEnabled()) {
+                java.util.List<android.accessibilityservice.AccessibilityServiceInfo> enabledList =
+                        am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+                if (enabledList != null) {
+                    for (android.accessibilityservice.AccessibilityServiceInfo info : enabledList) {
+                        if (info != null && info.getId() != null) {
+                            String id = info.getId();
+                            if (id.equalsIgnoreCase(expectedId) || id.equalsIgnoreCase(shortId)) {
+                                return true;
+                            }
+                        }
                     }
                 }
             }
@@ -110,7 +116,18 @@ public class ProviderInspectionManager {
                 10
         );
 
-        boolean launched = ProviderAppLauncher.launchAppMain(context, op);
+        boolean launched = false;
+        android.content.Intent deepLink = ProviderAppLauncher.buildVerifiedDeepLinkIntent(op, "", 0, appInfo.packageName);
+        if (deepLink != null && !context.getPackageManager()
+                .queryIntentActivities(deepLink, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
+            try {
+                context.startActivity(deepLink);
+                launched = true;
+            } catch (Exception ignored) {}
+        }
+        if (!launched) {
+            launched = ProviderAppLauncher.launchAppMain(context, op);
+        }
         if (!launched) {
             InspectionStateManager.getInstance().markFailed(session, "Failed launching " + appInfo.packageName);
         }
