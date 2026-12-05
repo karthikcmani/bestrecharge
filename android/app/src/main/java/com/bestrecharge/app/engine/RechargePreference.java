@@ -4,13 +4,14 @@ import java.io.Serializable;
 
 /**
  * RechargePreference encapsulates user requirements for their recharge:
- * data allowance, validity, budget limit, and ranking priority.
+ * data allowance, validity, budget limit, calling/OTT requirements, and ranking priority.
  */
 public class RechargePreference implements Serializable {
 
     public enum DataAllowance {
         ANY,
         VALIDITY_ONLY,
+        DAILY_DATA,
         MB_500_DAY,
         GB_1_DAY,
         GB_1_5_DAY,
@@ -25,11 +26,12 @@ public class RechargePreference implements Serializable {
         LOWEST_EFFECTIVE_COST,
         MAXIMUM_VALIDITY,
         MAXIMUM_DAILY_DATA,
-        MAXIMUM_CASHBACK
+        MAXIMUM_CASHBACK,
+        LOWEST_COST_PER_DAY
     }
 
     public DataAllowance dataAllowance = DataAllowance.ANY;
-    public int minValidityDays = 0; // 0, 7, 14, 28, 56, 84, 180, 365
+    public int minValidityDays = 0; // 0, 28, 56, 84, 365
     public double maxBudget = 0.0; // 0.0 means unlimited
     public RankingPriority priority = RankingPriority.BEST_OVERALL_VALUE;
     public boolean unlimitedCallsRequired = false;

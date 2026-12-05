@@ -2,6 +2,7 @@ package com.bestrecharge.app.engine;
 
 import com.bestrecharge.app.data.local.entities.OfferEntity;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -9,23 +10,20 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * DealCalculator evaluates promotional stacking rules using decimal-safe BigDecimal currency
+ * arithmetic. Mutually exclusive payment offers are never combined.
+ */
 public class DealCalculator {
 
     public static boolean isOfferExpired(String expiryDate) {
-        if (expiryDate == null || expiryDate.isEmpty()) {
-            return false;
-        }
-        // Basic date format check YYYY-MM-DD
-        try {
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
-            java.util.Date exp = sdf.parse(expiryDate);
-            return exp != null && exp.before(new java.util.Date());
-        } catch (Exception e) {
-            return false;
-        }
+        return CurrencyMath.isDateExpired(expiryDate);
     }
 
     public static boolean evaluateUserEligibility(String userEligibility, String provider, UserPreferences prefs) {
+        if (prefs != null && provider != null && !prefs.supportsProvider(provider)) {
+            return false;
+        }
         if (userEligibility == null || userEligibility.equalsIgnoreCase("ALL")) {
             return true;
         }
@@ -48,38 +46,46 @@ public class DealCalculator {
                 return prefs.isPhonePeNewUser;
             }
         }
+        if (pUpper.contains("RUPAY") || pUpper.contains("HDFC") || pUpper.contains("ICICI")
+                || pUpper.contains("SBI") || pUpper.contains("AXIS")) {
+            return prefs.hasRupayCreditCard;
+        }
         return true;
     }
 
     public static DealBreakdown evaluateDeal(double planPrice, OfferEntity opOffer, OfferEntity payOffer,
-                                            OfferEntity rewardOffer, UserPreferences prefs) {
-        double originalMrp = planPrice;
-        double opDiscount = 0.0;
+                                             OfferEntity rewardOffer, UserPreferences prefs) {
+        BigDecimal originalMrp = CurrencyMath.maxZero(CurrencyMath.of(planPrice));
+        BigDecimal opDiscount = BigDecimal.ZERO;
         List<String> stacked = new ArrayList<>();
+        String couponCode = null;
 
-        // 1. Evaluate Operator Offer
+        // 1. Evaluate Operator / Coupon Offer
         if (opOffer != null) {
-            if (isOfferExpired(opOffer.expiryDate)) {
+            if (!opOffer.isActive || isOfferExpired(opOffer.expiryDate)) {
                 return null;
             }
-            if (originalMrp < opOffer.minTransactionAmount) {
+            if (originalMrp.compareTo(CurrencyMath.of(opOffer.minTransactionAmount)) < 0) {
                 return null;
             }
-            opDiscount = Math.max(0.0, opOffer.discountAmount);
+            opDiscount = CurrencyMath.maxZero(CurrencyMath.of(opOffer.discountAmount));
             stacked.add(opOffer.title);
+            if ("COUPON_CODE".equalsIgnoreCase(opOffer.category) && opOffer.paymentMethodRequired != null) {
+                couponCode = opOffer.paymentMethodRequired;
+            }
         }
 
-        double immediatePayable = Math.max(0.0, originalMrp - opDiscount);
+        BigDecimal immediatePayable = CurrencyMath.maxZero(CurrencyMath.sub(originalMrp, opDiscount));
 
-        // 2. Evaluate Payment Offer
-        double payDiscount = 0.0;
-        double guaranteedCashback = 0.0;
-        double potentialCashback = 0.0;
+        // 2. Evaluate Payment Offer (UPI, Wallet, Bank Card)
+        BigDecimal payDiscount = BigDecimal.ZERO;
+        BigDecimal guaranteedCashback = BigDecimal.ZERO;
+        BigDecimal potentialCashback = BigDecimal.ZERO;
         String providerName = "Standard UPI / Card";
         String eligibilityStatus = "ALL";
 
         if (payOffer != null) {
-            if (isOfferExpired(payOffer.expiryDate)) {
+            if (!payOffer.isActive || isOfferExpired(payOffer.expiryDate)) {
                 return null;
             }
             providerName = payOffer.provider != null ? payOffer.provider : "Payment Offer";
@@ -89,51 +95,66 @@ public class DealCalculator {
             }
             eligibilityStatus = payOffer.userEligibility != null ? payOffer.userEligibility : "STANDARD";
 
-            if (originalMrp < payOffer.minTransactionAmount) {
+            // Check min transaction against original MRP (or payable when operator discount applies)
+            if (originalMrp.compareTo(CurrencyMath.of(payOffer.minTransactionAmount)) < 0) {
                 return null;
             }
 
-            if ("FLAT_DISCOUNT".equalsIgnoreCase(payOffer.discountType)) {
-                payDiscount = Math.max(0.0, payOffer.discountAmount);
+            BigDecimal maxCap = payOffer.maxCashback > 0 ? CurrencyMath.of(payOffer.maxCashback) : null;
+
+            if ("FLAT_DISCOUNT".equalsIgnoreCase(payOffer.discountType)
+                    || "OPERATOR_INSTANT".equalsIgnoreCase(payOffer.discountType)) {
+                payDiscount = CurrencyMath.maxZero(CurrencyMath.of(payOffer.discountAmount));
+                if (maxCap != null) {
+                    payDiscount = CurrencyMath.min(payDiscount, maxCap);
+                }
             } else if ("FLAT_CASHBACK".equalsIgnoreCase(payOffer.discountType)) {
-                guaranteedCashback = Math.max(0.0, payOffer.cashbackAmount);
-            } else if ("UPTO_CASHBACK".equalsIgnoreCase(payOffer.discountType)) {
-                potentialCashback = Math.max(0.0, payOffer.cashbackAmount);
+                guaranteedCashback = CurrencyMath.maxZero(CurrencyMath.of(payOffer.cashbackAmount));
+                if (maxCap != null) {
+                    guaranteedCashback = CurrencyMath.min(guaranteedCashback, maxCap);
+                }
+            } else if ("UPTO_CASHBACK".equalsIgnoreCase(payOffer.discountType)
+                    || "SCRATCH_CARD".equalsIgnoreCase(payOffer.discountType)) {
+                potentialCashback = CurrencyMath.maxZero(CurrencyMath.of(payOffer.cashbackAmount));
+                if (maxCap != null) {
+                    potentialCashback = CurrencyMath.min(potentialCashback, maxCap);
+                }
             }
 
             stacked.add(payOffer.title);
         }
 
-        // 3. Evaluate Reward Offer
+        // 3. Evaluate Non-Monetary Reward Offer (never deducted from fiat effective cost)
         String rewardTitle = null;
-        double rewardVal = 0.0;
-        if (rewardOffer != null) {
+        BigDecimal rewardVal = BigDecimal.ZERO;
+        if (rewardOffer != null && rewardOffer.isActive && !isOfferExpired(rewardOffer.expiryDate)
+                && originalMrp.compareTo(CurrencyMath.of(rewardOffer.minTransactionAmount)) >= 0) {
             rewardTitle = rewardOffer.title;
-            rewardVal = rewardOffer.cashbackAmount;
+            rewardVal = CurrencyMath.maxZero(CurrencyMath.of(rewardOffer.cashbackAmount));
             stacked.add(rewardTitle);
         }
 
-        // Financial Reconciliation
-        double outOfPocket = Math.max(0.0, immediatePayable - payDiscount);
-        double guaranteedEffectiveCost = Math.max(0.0, outOfPocket - guaranteedCashback);
-        double potentialEffectiveCost = Math.max(0.0, guaranteedEffectiveCost - potentialCashback);
+        // 4. Deterministic Decimal Financial Reconciliation
+        BigDecimal outOfPocket = CurrencyMath.maxZero(CurrencyMath.sub(immediatePayable, payDiscount));
+        BigDecimal guaranteedEffectiveCost = CurrencyMath.maxZero(CurrencyMath.sub(outOfPocket, guaranteedCashback));
+        BigDecimal potentialEffectiveCost = CurrencyMath.maxZero(CurrencyMath.sub(guaranteedEffectiveCost, potentialCashback));
 
-        double totalGuaranteedSavings = originalMrp - guaranteedEffectiveCost;
-        double totalPotentialSavings = originalMrp - potentialEffectiveCost;
+        BigDecimal totalGuaranteedSavings = CurrencyMath.maxZero(CurrencyMath.sub(originalMrp, guaranteedEffectiveCost));
+        BigDecimal totalPotentialSavings = CurrencyMath.maxZero(CurrencyMath.sub(originalMrp, potentialEffectiveCost));
 
-        // Formulate explanation
+        // 5. Formulate Human-Readable Explanation
         List<String> expParts = new ArrayList<>();
-        if (opDiscount > 0) {
-            expParts.add("₹" + (int) opDiscount + " instant operator discount");
+        if (opDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            expParts.add("₹" + opDiscount.intValue() + " instant operator discount");
         }
-        if (payDiscount > 0) {
-            expParts.add("₹" + (int) payDiscount + " payment discount");
+        if (payDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            expParts.add("₹" + payDiscount.intValue() + " instant payment discount");
         }
-        if (guaranteedCashback > 0) {
-            expParts.add("₹" + (int) guaranteedCashback + " assured cashback via " + providerName);
+        if (guaranteedCashback.compareTo(BigDecimal.ZERO) > 0) {
+            expParts.add("₹" + guaranteedCashback.intValue() + " assured cashback via " + providerName);
         }
-        if (potentialCashback > 0) {
-            expParts.add("up to ₹" + (int) potentialCashback + " scratch-card cashback via " + providerName);
+        if (potentialCashback.compareTo(BigDecimal.ZERO) > 0) {
+            expParts.add("up to ₹" + potentialCashback.intValue() + " conditional cashback via " + providerName);
         }
         if (rewardTitle != null) {
             expParts.add("plus " + rewardTitle);
@@ -142,7 +163,6 @@ public class DealCalculator {
         String explanation = expParts.isEmpty() ? "Standard recharge price without active promotional offers."
                 : String.join(" + ", expParts);
 
-        // Action labels directed to provider app
         String actionIntentUri = "provider://recharge";
         String actionLabel = "Recharge in Official App";
         if (opOffer != null && opOffer.provider != null) {
@@ -151,13 +171,30 @@ public class DealCalculator {
             actionLabel = "Recharge via " + providerName;
         }
 
-        return new DealBreakdown(
-                originalMrp, opDiscount, immediatePayable, providerName,
-                payDiscount, guaranteedCashback, potentialCashback,
-                rewardTitle, rewardVal, guaranteedEffectiveCost, potentialEffectiveCost,
-                totalGuaranteedSavings, totalPotentialSavings, eligibilityStatus,
-                "HIGH", stacked, explanation, actionIntentUri, actionLabel
+        DealBreakdown breakdown = new DealBreakdown(
+                CurrencyMath.round2(originalMrp),
+                CurrencyMath.round2(opDiscount),
+                CurrencyMath.round2(outOfPocket),
+                providerName,
+                CurrencyMath.round2(payDiscount),
+                CurrencyMath.round2(guaranteedCashback),
+                CurrencyMath.round2(potentialCashback),
+                rewardTitle,
+                CurrencyMath.round2(rewardVal),
+                CurrencyMath.round2(guaranteedEffectiveCost),
+                CurrencyMath.round2(potentialEffectiveCost),
+                CurrencyMath.round2(totalGuaranteedSavings),
+                CurrencyMath.round2(totalPotentialSavings),
+                eligibilityStatus,
+                potentialCashback.compareTo(BigDecimal.ZERO) > 0 && guaranteedCashback.compareTo(BigDecimal.ZERO) == 0
+                        ? "CONDITIONAL" : "HIGH",
+                stacked,
+                explanation,
+                actionIntentUri,
+                actionLabel
         );
+        breakdown.appliedCouponCode = couponCode;
+        return breakdown;
     }
 
     public static List<DealBreakdown> findBestDeals(double planPrice, String operatorCode,
@@ -168,18 +205,24 @@ public class DealCalculator {
 
         String opUpper = operatorCode != null ? operatorCode.toUpperCase() : "VI";
 
-        for (OfferEntity o : allOffers) {
-            if (!o.isActive || isOfferExpired(o.expiryDate)) continue;
-            boolean matchesOp = o.applicableOperators == null || o.applicableOperators.equalsIgnoreCase("ALL")
-                    || o.applicableOperators.toUpperCase().contains(opUpper);
-            if (!matchesOp) continue;
+        if (allOffers != null) {
+            for (OfferEntity o : allOffers) {
+                if (o == null || !o.isActive || isOfferExpired(o.expiryDate)) continue;
+                boolean matchesOp = o.applicableOperators == null
+                        || o.applicableOperators.equalsIgnoreCase("ALL")
+                        || o.applicableOperators.toUpperCase().contains(opUpper);
+                if (!matchesOp) continue;
 
-            if ("OPERATOR".equalsIgnoreCase(o.category)) {
-                opOffers.add(o);
-            } else if ("UPI".equalsIgnoreCase(o.category) || "WALLET".equalsIgnoreCase(o.category) || "BANK_CARD".equalsIgnoreCase(o.category)) {
-                payOffers.add(o);
-            } else if ("REWARD".equalsIgnoreCase(o.category)) {
-                rewardOffers.add(o);
+                String cat = o.category != null ? o.category.toUpperCase() : "";
+                if ("OPERATOR".equals(cat) || "COUPON_CODE".equals(cat)) {
+                    opOffers.add(o);
+                } else if ("UPI".equals(cat) || "UPI_OFFER".equals(cat)
+                        || "PAYMENT_OFFER".equals(cat)
+                        || "WALLET".equals(cat) || "BANK_CARD".equals(cat)) {
+                    payOffers.add(o);
+                } else if ("REWARD".equals(cat)) {
+                    rewardOffers.add(o);
+                }
             }
         }
 
@@ -199,7 +242,8 @@ public class DealCalculator {
 
         for (OfferEntity op : opCandidates) {
             for (OfferEntity pay : payCandidates) {
-                if (op != null && pay != null && !op.isStackableWithOperator) {
+                // Enforce mutual exclusion rules cleanly
+                if (op != null && pay != null && (!op.isStackableWithOperator || !pay.isStackableWithOperator)) {
                     continue;
                 }
                 for (OfferEntity rew : rewardCandidates) {
@@ -216,19 +260,15 @@ public class DealCalculator {
             if (baseline != null) evaluated.add(baseline);
         }
 
-        // Sort: Highest guaranteed savings, then lowest guaranteed effective cost, then potential savings
-        Collections.sort(evaluated, new Comparator<DealBreakdown>() {
-            @Override
-            public int compare(DealBreakdown d1, DealBreakdown d2) {
-                int c1 = Double.compare(d2.totalGuaranteedSavings, d1.totalGuaranteedSavings);
-                if (c1 != 0) return c1;
-                int c2 = Double.compare(d1.guaranteedEffectiveCost, d2.guaranteedEffectiveCost);
-                if (c2 != 0) return c2;
-                return Double.compare(d2.totalPotentialSavings, d1.totalPotentialSavings);
-            }
+        // Rank: Highest guaranteed savings, then lowest guaranteed cost, then highest potential savings
+        Collections.sort(evaluated, (d1, d2) -> {
+            int c1 = Double.compare(d2.totalGuaranteedSavings, d1.totalGuaranteedSavings);
+            if (c1 != 0) return c1;
+            int c2 = Double.compare(d1.guaranteedEffectiveCost, d2.guaranteedEffectiveCost);
+            if (c2 != 0) return c2;
+            return Double.compare(d2.totalPotentialSavings, d1.totalPotentialSavings);
         });
 
-        // Deduplicate
         List<DealBreakdown> unique = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (DealBreakdown d : evaluated) {

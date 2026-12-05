@@ -13,12 +13,19 @@ import java.util.Locale;
 /**
  * RecommendationEngine dynamically evaluates, filters, and ranks recharge plans
  * against active operator and payment offers based on user preferences.
+ *
+ * When strict filtering yields zero matching plans, no unrelated fallback plan is substituted:
+ * result.topDeal remains null and result.matchingPlansCount is 0 so the UI explicitly informs the user.
  */
 public class RecommendationEngine {
 
     public static class RecommendationResult implements Serializable {
         public DealBreakdown topDeal;
+        public DealBreakdown bestGuaranteedDeal;
+        public DealBreakdown bestEligibleDeal;
         public DealBreakdown cheapestGuaranteedDeal;
+        public DealBreakdown lowestEffectiveCostDeal;
+        public DealBreakdown bestCostPerDayDeal;
         public DealBreakdown maximumValidityDeal;
         public DealBreakdown bestDataValueDeal;
         public DealBreakdown maximumCashbackDeal;
@@ -40,21 +47,15 @@ public class RecommendationEngine {
 
         result.totalPlansEvaluated = allPlans.size();
 
-        // 1. Filter plans according to user criteria
+        // 1. Strictly filter plans according to user criteria (no silent unrelated fallback)
         List<RechargePlanEntity> eligiblePlans = PlanFilterEngine.filterPlans(allPlans, rechargePref);
         result.matchingPlansCount = eligiblePlans.size();
 
         if (eligiblePlans.isEmpty()) {
-            // If strict filtering returned no plans (e.g. extremely low budget),
-            // fallback to lowest price plan of operator with clear note
-            eligiblePlans = PlanFilterEngine.filterPlans(allPlans, new RechargePreference(
-                    RechargePreference.DataAllowance.ANY, 0, 0,
-                    RechargePreference.RankingPriority.LOWEST_EFFECTIVE_COST,
-                    rechargePref != null ? rechargePref.operatorCode : "VI"
-            ));
+            return result;
         }
 
-        // 2. Evaluate deals for each eligible plan
+        // 2. Evaluate eligible & stackable deals for each matching plan
         List<DealBreakdown> evaluatedDeals = new ArrayList<>();
         UserPreferences prefs = userPrefs != null ? userPrefs : new UserPreferences();
 
@@ -67,9 +68,8 @@ public class RecommendationEngine {
             if (dealsForPlan != null && !dealsForPlan.isEmpty()) {
                 bestDealForPlan = dealsForPlan.get(0);
             } else {
-                // Fallback baseline deal without promotional discount
                 bestDealForPlan = new DealBreakdown(
-                        plan.price, 0.0, plan.price, "Official", 0.0,
+                        plan.price, 0.0, plan.price, "Standard UPI / Card", 0.0,
                         0.0, 0.0, null, 0.0, plan.price, plan.price,
                         0.0, 0.0, "STANDARD", "HIGH",
                         new ArrayList<>(), "Standard tariff plan without active promotional coupon.",
@@ -87,7 +87,7 @@ public class RecommendationEngine {
             return result;
         }
 
-        // 3. Dynamic Ranking based on RechargePreference
+        // 3. Rank according to RechargePreference priority
         RechargePreference.RankingPriority priority = rechargePref != null ? rechargePref.priority
                 : RechargePreference.RankingPriority.BEST_OVERALL_VALUE;
         boolean isValidityOnly = rechargePref != null
@@ -96,21 +96,24 @@ public class RecommendationEngine {
         Comparator<DealBreakdown> comparator;
 
         if (isValidityOnly || priority == RechargePreference.RankingPriority.MAXIMUM_VALIDITY) {
-            // Rank by Validity Days DESCENDING, then by lowest daily effective cost ASCENDING
             comparator = (d1, d2) -> {
                 int cmp = Integer.compare(d2.validityDays, d1.validityDays);
                 if (cmp != 0) return cmp;
-                return Double.compare(d1.effectiveCostPerDay, d2.effectiveCostPerDay);
+                return Double.compare(d1.guaranteedCostPerDay, d2.guaranteedCostPerDay);
             };
         } else if (priority == RechargePreference.RankingPriority.LOWEST_EFFECTIVE_COST) {
-            // Rank by lowest Potential Effective Cost ASCENDING, then by validity DESCENDING
             comparator = (d1, d2) -> {
                 int cmp = Double.compare(d1.potentialEffectiveCost, d2.potentialEffectiveCost);
                 if (cmp != 0) return cmp;
                 return Integer.compare(d2.validityDays, d1.validityDays);
             };
+        } else if (priority == RechargePreference.RankingPriority.LOWEST_COST_PER_DAY) {
+            comparator = (d1, d2) -> {
+                int cmp = Double.compare(d1.effectiveCostPerDay, d2.effectiveCostPerDay);
+                if (cmp != 0) return cmp;
+                return Integer.compare(d2.validityDays, d1.validityDays);
+            };
         } else if (priority == RechargePreference.RankingPriority.MAXIMUM_DAILY_DATA) {
-            // Rank by Daily Data Allowance DESCENDING
             comparator = (d1, d2) -> {
                 double data1 = d1.rechargePlan != null ? d1.rechargePlan.dailyDataGb : 0.0;
                 double data2 = d2.rechargePlan != null ? d2.rechargePlan.dailyDataGb : 0.0;
@@ -119,7 +122,6 @@ public class RecommendationEngine {
                 return Double.compare(d1.potentialEffectiveCost, d2.potentialEffectiveCost);
             };
         } else if (priority == RechargePreference.RankingPriority.MAXIMUM_CASHBACK) {
-            // Rank by total cashback DESCENDING
             comparator = (d1, d2) -> {
                 double cb1 = d1.guaranteedCashback + d1.potentialCashback;
                 double cb2 = d2.guaranteedCashback + d2.potentialCashback;
@@ -128,46 +130,46 @@ public class RecommendationEngine {
                 return Double.compare(d1.potentialEffectiveCost, d2.potentialEffectiveCost);
             };
         } else {
-            // BEST_OVERALL_VALUE (Multi-criteria balanced score)
-            comparator = (d1, d2) -> {
-                double score1 = calculateValueScore(d1);
-                double score2 = calculateValueScore(d2);
-                return Double.compare(score2, score1);
-            };
+            comparator = (d1, d2) -> Double.compare(calculateValueScore(d2), calculateValueScore(d1));
         }
 
         Collections.sort(evaluatedDeals, comparator);
 
-        // Assign explainability tags for why each deal is ranked
+        // 4. Explainability tags
         for (DealBreakdown deal : evaluatedDeals) {
             RechargePlanEntity p = deal.rechargePlan;
             if (isValidityOnly || priority == RechargePreference.RankingPriority.MAXIMUM_VALIDITY) {
-                deal.whyRecommended = "Recommended for Maximum Validity (" + deal.validityDays + " days) at lowest daily cost of ₹" +
+                deal.whyRecommended = "Recommended for Maximum Validity (" + deal.validityDays + " days) at ₹" +
                         String.format(Locale.US, "%.2f", deal.effectiveCostPerDay) + "/day.";
                 deal.actionLabel = "VALIDITY SAVER • " + deal.validityDays + " DAYS";
             } else if (priority == RechargePreference.RankingPriority.LOWEST_EFFECTIVE_COST) {
                 deal.whyRecommended = "Recommended for Lowest Effective Cost (₹" + (int) deal.potentialEffectiveCost +
-                        ") with verified savings of ₹" + (int) (deal.originalMrp - deal.potentialEffectiveCost) + ".";
+                        ") saving ₹" + (int) deal.totalPotentialSavings + ".";
                 deal.actionLabel = "LOWEST COST • ₹" + (int) deal.potentialEffectiveCost;
+            } else if (priority == RechargePreference.RankingPriority.LOWEST_COST_PER_DAY) {
+                deal.whyRecommended = "Lowest daily cost at ₹" + String.format(Locale.US, "%.2f", deal.effectiveCostPerDay) + "/day.";
+                deal.actionLabel = "BEST DAILY VALUE";
             } else if (priority == RechargePreference.RankingPriority.MAXIMUM_DAILY_DATA) {
                 deal.whyRecommended = "Recommended for High Daily Allowance (" + (p != null ? p.dailyDataGb : 0) + " GB/day).";
                 deal.actionLabel = "MAX DATA • " + (p != null ? p.dailyDataGb : 0) + "GB/DAY";
             } else if (priority == RechargePreference.RankingPriority.MAXIMUM_CASHBACK) {
-                deal.whyRecommended = "Recommended for Maximum Cashback of ₹" + (int) (deal.guaranteedCashback + deal.potentialCashback) +
+                deal.whyRecommended = "Maximum cashback/savings of ₹" + (int) (deal.guaranteedCashback + deal.potentialCashback) +
                         " via " + deal.recommendedPaymentProvider + ".";
                 deal.actionLabel = "MAX CASHBACK • ₹" + (int) (deal.guaranteedCashback + deal.potentialCashback);
             } else {
                 deal.whyRecommended = "Best balanced value: " + (p != null && p.dailyDataGb > 0 ? p.dailyDataGb + "GB/day" : "High validity") +
-                        ", " + deal.validityDays + " days validity, and ₹" + (int) deal.totalGuaranteedSavings + " assured savings.";
+                        ", " + deal.validityDays + " days validity, and ₹" + (int) deal.totalGuaranteedSavings + " guaranteed savings.";
                 deal.actionLabel = "BEST OVERALL VALUE";
             }
         }
 
         result.allRankedDeals = evaluatedDeals;
         result.topDeal = evaluatedDeals.get(0);
-
-        // Compute sub-category flagship recommendations
+        result.bestEligibleDeal = result.topDeal;
         result.cheapestGuaranteedDeal = findCheapestGuaranteed(evaluatedDeals);
+        result.bestGuaranteedDeal = result.cheapestGuaranteedDeal;
+        result.lowestEffectiveCostDeal = findLowestEffectiveCost(evaluatedDeals);
+        result.bestCostPerDayDeal = findBestCostPerDay(evaluatedDeals);
         result.maximumValidityDeal = findMaxValidity(evaluatedDeals);
         result.bestDataValueDeal = findBestDataValue(evaluatedDeals);
         result.maximumCashbackDeal = findMaxCashback(evaluatedDeals);
@@ -179,7 +181,7 @@ public class RecommendationEngine {
         RechargePlanEntity p = deal.rechargePlan;
         double validityWeight = deal.validityDays * 1.5;
         double dataWeight = (p != null ? p.dailyDataGb : 0.0) * 35.0;
-        double savingsWeight = deal.totalGuaranteedSavings * 1.2;
+        double savingsWeight = deal.totalGuaranteedSavings * 1.2 + deal.totalPotentialSavings * 0.4;
         double costPenalty = deal.potentialEffectiveCost * 0.35;
         return validityWeight + dataWeight + savingsWeight - costPenalty;
     }
@@ -188,6 +190,26 @@ public class RecommendationEngine {
         DealBreakdown best = null;
         for (DealBreakdown d : deals) {
             if (best == null || d.guaranteedEffectiveCost < best.guaranteedEffectiveCost) {
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private static DealBreakdown findLowestEffectiveCost(List<DealBreakdown> deals) {
+        DealBreakdown best = null;
+        for (DealBreakdown d : deals) {
+            if (best == null || d.potentialEffectiveCost < best.potentialEffectiveCost) {
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private static DealBreakdown findBestCostPerDay(List<DealBreakdown> deals) {
+        DealBreakdown best = null;
+        for (DealBreakdown d : deals) {
+            if (best == null || d.effectiveCostPerDay < best.effectiveCostPerDay) {
                 best = d;
             }
         }

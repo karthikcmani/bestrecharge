@@ -3,6 +3,7 @@ package com.bestrecharge.app.engine;
 import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
@@ -28,10 +29,12 @@ public class DealBreakdown implements Serializable {
     public String actionIntentUri;
     public String actionLabel;
     public String whyRecommended;
+    public String appliedCouponCode;
     public int validityDays = 28;
 
     public double originalCostPerDay;
     public double payableCostPerDay;
+    public double guaranteedCostPerDay;
     public double effectiveCostPerDay;
 
     public DealBreakdown(double originalMrp, double operatorDiscount, double immediatePayable,
@@ -43,19 +46,19 @@ public class DealBreakdown implements Serializable {
                          String userEligibilityStatus, String confidenceLevel,
                          List<String> stackedOffers, String explanation,
                          String actionIntentUri, String actionLabel) {
-        this.originalMrp = originalMrp;
-        this.operatorDiscount = operatorDiscount;
-        this.immediatePayable = immediatePayable;
+        this.originalMrp = CurrencyMath.round2(originalMrp);
+        this.operatorDiscount = CurrencyMath.round2(operatorDiscount);
+        this.immediatePayable = CurrencyMath.round2(immediatePayable);
         this.recommendedPaymentProvider = recommendedPaymentProvider;
-        this.appliedPaymentDiscount = appliedPaymentDiscount;
-        this.guaranteedCashback = guaranteedCashback;
-        this.potentialCashback = potentialCashback;
+        this.appliedPaymentDiscount = CurrencyMath.round2(appliedPaymentDiscount);
+        this.guaranteedCashback = CurrencyMath.round2(guaranteedCashback);
+        this.potentialCashback = CurrencyMath.round2(potentialCashback);
         this.rewardPointsTitle = rewardPointsTitle;
-        this.rewardPointsValue = rewardPointsValue;
-        this.guaranteedEffectiveCost = guaranteedEffectiveCost;
-        this.potentialEffectiveCost = potentialEffectiveCost;
-        this.totalGuaranteedSavings = totalGuaranteedSavings;
-        this.totalPotentialSavings = totalPotentialSavings;
+        this.rewardPointsValue = CurrencyMath.round2(rewardPointsValue);
+        this.guaranteedEffectiveCost = CurrencyMath.round2(guaranteedEffectiveCost);
+        this.potentialEffectiveCost = CurrencyMath.round2(potentialEffectiveCost);
+        this.totalGuaranteedSavings = CurrencyMath.round2(totalGuaranteedSavings);
+        this.totalPotentialSavings = CurrencyMath.round2(totalPotentialSavings);
         this.userEligibilityStatus = userEligibilityStatus;
         this.confidenceLevel = confidenceLevel;
         this.stackedOffers = stackedOffers;
@@ -68,9 +71,10 @@ public class DealBreakdown implements Serializable {
 
     public void recalculateDailyCosts() {
         int v = validityDays > 0 ? validityDays : 1;
-        this.originalCostPerDay = Math.round((originalMrp / v) * 100.0) / 100.0;
-        this.payableCostPerDay = Math.round((immediatePayable / v) * 100.0) / 100.0;
-        this.effectiveCostPerDay = Math.round((potentialEffectiveCost / v) * 100.0) / 100.0;
+        this.originalCostPerDay = CurrencyMath.divPerDay(originalMrp, v);
+        this.payableCostPerDay = CurrencyMath.divPerDay(immediatePayable, v);
+        this.guaranteedCostPerDay = CurrencyMath.divPerDay(guaranteedEffectiveCost, v);
+        this.effectiveCostPerDay = CurrencyMath.divPerDay(potentialEffectiveCost, v);
     }
 
     public double getDailyMrpCost() {
@@ -81,20 +85,25 @@ public class DealBreakdown implements Serializable {
         return payableCostPerDay;
     }
 
+    public double getDailyGuaranteedCost() {
+        return guaranteedCostPerDay;
+    }
+
     public double getDailyEffectiveCost() {
         return effectiveCostPerDay;
     }
 
     public double getDailySavings() {
-        return Math.round((originalCostPerDay - effectiveCostPerDay) * 100.0) / 100.0;
+        BigDecimal mrp = CurrencyMath.of(originalCostPerDay);
+        BigDecimal eff = CurrencyMath.of(effectiveCostPerDay);
+        return CurrencyMath.maxZero(CurrencyMath.sub(mrp, eff)).doubleValue();
     }
 
     /**
-     * Clear, transparent multi-tier daily financial metric as required by Section 11:
-     * Never equating 349 / 28 = 7.46, but explicitly separating MRP rate, Payable rate, and Effective rate.
+     * Clear, transparent multi-tier daily financial metric separating MRP rate,
+     * Immediate Payable rate, and Effective rate.
      */
     public String getDailyCostComparisonString() {
-        int v = validityDays > 0 ? validityDays : 1;
         return String.format(Locale.US,
                 "Original: ₹%.2f/d • Payable: ₹%.2f/d • Effective: ₹%.2f/d (Save ₹%.2f/d)",
                 originalCostPerDay, payableCostPerDay, effectiveCostPerDay, getDailySavings());

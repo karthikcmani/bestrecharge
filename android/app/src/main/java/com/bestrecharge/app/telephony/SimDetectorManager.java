@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat;
 
 import com.bestrecharge.app.data.local.AppDatabase;
 import com.bestrecharge.app.data.local.entities.SimProfileEntity;
+import com.bestrecharge.app.utils.TelecomNumberSeriesHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +20,11 @@ import java.util.concurrent.Executors;
 
 /**
  * SimDetectorManager executes genuine Android telephony inspection across single and dual-SIM slots.
- * It enforces strict integrity:
+ * Enforces strict integrity:
  * 1. Never fabricates a missing mobile number.
- * 2. Never displays fake auto-detection toasts.
- * 3. Clearly distinguishes between hardware-reported, manually-entered, and user-confirmed numbers.
- * 4. Distinguishes SIM detection states (SIM_NOT_AVAILABLE, NUMBER_UNAVAILABLE, NUMBER_AVAILABLE, etc.).
+ * 2. Respects MNP: Hardware carrier and MCC/MNC always take precedence over prefix guesses.
+ * 3. Preserves per-slot user-confirmed numbers and primary SIM selection across re-scans.
+ * 4. Separates detection states (SIM_NOT_AVAILABLE, NUMBER_UNAVAILABLE, NUMBER_AVAILABLE, USER_CONFIRMED).
  */
 public class SimDetectorManager {
 
@@ -62,7 +63,7 @@ public class SimDetectorManager {
                     return;
                 }
 
-                List<SubscriptionInfo> subscriptionInfoList = null;
+                List<SubscriptionInfo> subscriptionInfoList;
                 try {
                     subscriptionInfoList = subscriptionManager.getActiveSubscriptionInfoList();
                 } catch (SecurityException se) {
@@ -70,42 +71,47 @@ public class SimDetectorManager {
                     return;
                 }
 
+                List<SimProfileEntity> existingSims = AppDatabase.getInstance(context).simProfileDao().getAllSimProfiles();
                 List<SimProfileEntity> detectedList = new ArrayList<>();
 
                 if (subscriptionInfoList == null || subscriptionInfoList.isEmpty()) {
-                    // No hardware SIM active in slots
                     String simStateDesc = "ABSENT";
                     if (defaultTm != null) {
-                        int state = defaultTm.getSimState();
-                        simStateDesc = mapSimStateToString(state);
+                        simStateDesc = mapSimStateToString(defaultTm.getSimState());
                     }
 
-                    SimProfileEntity emptySim = new SimProfileEntity(
-                            "sim_none",
-                            "",
-                            "UNKNOWN",
-                            "No Active SIM Detected",
-                            "IN",
-                            "Pan India",
-                            "No SIM",
-                            true,
-                            true,
-                            -1,
-                            "None",
-                            "",
-                            "in",
-                            simStateDesc,
-                            SimProfileEntity.STATE_SIM_NOT_AVAILABLE,
-                            false,
-                            false
-                    );
-                    detectedList.add(emptySim);
-                    persistSims(context, detectedList);
+                    // Preserve user-confirmed manual number if present, otherwise report SIM_NOT_AVAILABLE
+                    SimProfileEntity existingPrimary = findPrimaryExisting(existingSims);
+                    if (existingPrimary != null && existingPrimary.isUserConfirmed && existingPrimary.mobileNumber != null && !existingPrimary.mobileNumber.isEmpty()) {
+                        detectedList.add(existingPrimary);
+                    } else {
+                        SimProfileEntity emptySim = new SimProfileEntity(
+                                "sim_none",
+                                "",
+                                "UNKNOWN",
+                                "No Active SIM Detected",
+                                "IN",
+                                "Pan India",
+                                "No SIM",
+                                true,
+                                true,
+                                -1,
+                                "None",
+                                "",
+                                "in",
+                                simStateDesc,
+                                SimProfileEntity.STATE_SIM_NOT_AVAILABLE,
+                                false,
+                                false
+                        );
+                        detectedList.add(emptySim);
+                        persistSims(context, detectedList);
+                    }
                     if (listener != null) listener.onSimsDetected(detectedList);
                     return;
                 }
 
-                // Process active subscriptions (support dual SIM)
+                boolean anyPreviouslyPrimary = false;
                 for (int i = 0; i < subscriptionInfoList.size(); i++) {
                     SubscriptionInfo info = subscriptionInfoList.get(i);
                     int slotIndex = info.getSimSlotIndex();
@@ -116,11 +122,8 @@ public class SimDetectorManager {
                     if (carrierNameCS == null || carrierNameCS.toString().trim().isEmpty()) {
                         carrierNameCS = info.getDisplayName();
                     }
-                    String rawCarrier = carrierNameCS != null ? carrierNameCS.toString().trim() : "Unknown";
-                    String opCode = mapCarrierToCode(rawCarrier);
-                    String opName = mapCarrierToFullName(opCode);
+                    String rawCarrier = carrierNameCS != null ? carrierNameCS.toString().trim() : "";
 
-                    // Retrieve MCC / MNC
                     String mccMnc = "";
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         String mcc = info.getMccString() != null ? info.getMccString() : "";
@@ -128,9 +131,16 @@ public class SimDetectorManager {
                         mccMnc = mcc + mnc;
                     }
 
+                    // Determine operator strictly from hardware carrier name / MCC-MNC first (MNP-safe)
+                    String opCode = mapCarrierToCode(rawCarrier);
+                    if ("UNKNOWN".equals(opCode) && !mccMnc.isEmpty()) {
+                        opCode = mapMccMncToOperator(mccMnc);
+                    }
+                    String opName = mapCarrierToFullName(opCode);
+
                     String countryIso = info.getCountryIso() != null ? info.getCountryIso().toLowerCase() : "in";
 
-                    // Retrieve hardware-reported MSISDN where supported
+                    // Read OS-exposed MSISDN where allowed by carrier & permissions
                     String rawNumber = "";
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -138,77 +148,85 @@ public class SimDetectorManager {
                         } else {
                             rawNumber = info.getNumber();
                         }
-                    } catch (SecurityException se) {
-                        // Permission not granted for phone number retrieval
+                    } catch (SecurityException ignored) {
                     } catch (Exception ignored) {}
 
-                    String cleanedNumber = "";
-                    if (rawNumber != null && !rawNumber.trim().isEmpty()) {
-                        cleanedNumber = rawNumber.replaceAll("[^0-9]", "");
-                        if (cleanedNumber.length() > 10) {
-                            cleanedNumber = cleanedNumber.substring(cleanedNumber.length() - 10);
-                        }
-                    }
+                    String cleanedNumber = sanitizeIndianMobile(rawNumber);
+                    SimProfileEntity matchedExisting = findExistingForSlot(existingSims, subId, slotLabel);
 
-                    // Check if user previously confirmed a number for this SIM slot
-                    SimProfileEntity existing = AppDatabase.getInstance(context).simProfileDao().getPrimarySimProfile();
                     boolean isManuallyEntered = false;
                     boolean isUserConfirmed = false;
+                    boolean isPrepaid = matchedExisting == null || matchedExisting.isPrepaid;
                     String detectionState;
 
                     if (!cleanedNumber.isEmpty()) {
                         detectionState = SimProfileEntity.STATE_NUMBER_AVAILABLE;
-                    } else if (existing != null && existing.isUserConfirmed && existing.mobileNumber != null && !existing.mobileNumber.isEmpty()) {
-                        cleanedNumber = existing.mobileNumber;
-                        isManuallyEntered = existing.isManuallyEntered;
+                        if (matchedExisting != null && matchedExisting.isUserConfirmed
+                                && !matchedExisting.operatorCode.isEmpty()
+                                && !"UNKNOWN".equals(matchedExisting.operatorCode)) {
+                            // Respect explicit manual correction if user overrode operator/circle
+                            opCode = matchedExisting.operatorCode;
+                            opName = mapCarrierToFullName(opCode);
+                            isUserConfirmed = true;
+                        }
+                    } else if (matchedExisting != null && matchedExisting.isUserConfirmed
+                            && matchedExisting.mobileNumber != null && !matchedExisting.mobileNumber.isEmpty()) {
+                        cleanedNumber = matchedExisting.mobileNumber;
+                        isManuallyEntered = matchedExisting.isManuallyEntered;
                         isUserConfirmed = true;
+                        if (matchedExisting.operatorCode != null && !"UNKNOWN".equals(matchedExisting.operatorCode)) {
+                            opCode = matchedExisting.operatorCode;
+                            opName = mapCarrierToFullName(opCode);
+                        }
                         detectionState = SimProfileEntity.STATE_USER_CONFIRMED;
                     } else {
-                        // Number is not written on the SIM card
                         detectionState = SimProfileEntity.STATE_NUMBER_UNAVAILABLE;
                     }
 
-                    // Determine operator & circle from DoT series if number is available
-                    String circleName = "Delhi NCR";
-                    String circleCode = "DL";
-                    if (!cleanedNumber.isEmpty() && cleanedNumber.length() >= 4) {
-                        com.bestrecharge.app.utils.TelecomNumberSeriesHelper.AllocationInfo alloc =
-                                com.bestrecharge.app.utils.TelecomNumberSeriesHelper.getAllocation(cleanedNumber);
+                    // Circle identification: preserve user circle if confirmed; else infer circle cleanly
+                    String circleName = (matchedExisting != null && matchedExisting.isUserConfirmed && matchedExisting.circleName != null)
+                            ? matchedExisting.circleName : "Pan India";
+                    String circleCode = (matchedExisting != null && matchedExisting.isUserConfirmed && matchedExisting.circleCode != null)
+                            ? matchedExisting.circleCode : "IN";
+
+                    if ((matchedExisting == null || !matchedExisting.isUserConfirmed) && cleanedNumber.length() >= 4) {
+                        TelecomNumberSeriesHelper.AllocationInfo alloc = TelecomNumberSeriesHelper.getAllocation(cleanedNumber);
                         if (alloc != null) {
                             circleName = alloc.circleName;
                             circleCode = alloc.circleCode;
-                            // If carrier raw name was generic or unknown, prioritize series allocation
-                            if ("UNKNOWN".equalsIgnoreCase(opCode) || "VI".equalsIgnoreCase(opCode)) {
+                            // NEVER override a verified hardware carrier due to MNP; only resolve UNKNOWN
+                            if ("UNKNOWN".equalsIgnoreCase(opCode)) {
                                 opCode = alloc.operatorCode;
                                 opName = alloc.operatorName;
                             }
                         }
                     }
-
-                    // Query SIM state via subscription-specific TelephonyManager where available
-                    String simStateDesc = "READY";
-                    if (defaultTm != null) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            TelephonyManager subTm = defaultTm.createForSubscriptionId(subId);
-                            simStateDesc = mapSimStateToString(subTm.getSimState());
-                        } else {
-                            simStateDesc = mapSimStateToString(defaultTm.getSimState());
-                        }
+                    if ("UNKNOWN".equals(opCode)) {
+                        opCode = "VI"; // Fallback catalog selection while showing unknown carrier tag cleanly
+                        opName = !rawCarrier.isEmpty() ? rawCarrier : "Select Operator";
                     }
 
-                    boolean isPrimary = (i == 0);
+                    String simStateDesc = "READY";
+                    if (defaultTm != null) {
+                        TelephonyManager subTm = defaultTm.createForSubscriptionId(subId);
+                        simStateDesc = mapSimStateToString(subTm.getSimState());
+                    }
+
+                    boolean wasPrimary = matchedExisting != null && matchedExisting.isPrimary;
+                    if (wasPrimary) anyPreviouslyPrimary = true;
+
                     SimProfileEntity simProfile = new SimProfileEntity(
-                            "sim_device_" + (i + 1),
+                            "sim_device_" + (slotIndex >= 0 ? (slotIndex + 1) : (i + 1)),
                             cleanedNumber,
                             opCode,
                             opName,
                             circleCode,
                             circleName,
                             slotLabel,
-                            true,
-                            isPrimary,
+                            isPrepaid,
+                            wasPrimary,
                             subId,
-                            rawCarrier,
+                            rawCarrier.isEmpty() ? opName : rawCarrier,
                             mccMnc,
                             countryIso,
                             simStateDesc,
@@ -219,6 +237,10 @@ public class SimDetectorManager {
                     detectedList.add(simProfile);
                 }
 
+                if (!anyPreviouslyPrimary && !detectedList.isEmpty()) {
+                    detectedList.get(0).isPrimary = true;
+                }
+
                 persistSims(context, detectedList);
                 if (listener != null) listener.onSimsDetected(detectedList);
 
@@ -226,6 +248,34 @@ public class SimDetectorManager {
                 if (listener != null) listener.onError("SIM detection error: " + e.getMessage());
             }
         });
+    }
+
+    public static String sanitizeIndianMobile(String rawNumber) {
+        if (rawNumber == null || rawNumber.trim().isEmpty()) return "";
+        String digits = rawNumber.replaceAll("[^0-9]", "");
+        if (digits.length() > 10) {
+            digits = digits.substring(digits.length() - 10);
+        }
+        return digits.matches("^[6-9]\\d{9}$") ? digits : "";
+    }
+
+    private static SimProfileEntity findPrimaryExisting(List<SimProfileEntity> existingSims) {
+        if (existingSims == null) return null;
+        for (SimProfileEntity s : existingSims) {
+            if (s.isPrimary) return s;
+        }
+        return existingSims.isEmpty() ? null : existingSims.get(0);
+    }
+
+    private static SimProfileEntity findExistingForSlot(List<SimProfileEntity> existingSims, int subId, String slotLabel) {
+        if (existingSims == null) return null;
+        for (SimProfileEntity s : existingSims) {
+            if (subId > 0 && s.subscriptionId == subId) return s;
+        }
+        for (SimProfileEntity s : existingSims) {
+            if (slotLabel != null && slotLabel.equalsIgnoreCase(s.simSlot)) return s;
+        }
+        return null;
     }
 
     private static String mapSimStateToString(int state) {
@@ -248,15 +298,13 @@ public class SimDetectorManager {
     private static void persistSims(Context context, List<SimProfileEntity> sims) {
         AppDatabase db = AppDatabase.getInstance(context);
         db.simProfileDao().deleteAllSims();
-        for (int i = 0; i < sims.size(); i++) {
-            SimProfileEntity s = sims.get(i);
-            s.isPrimary = (i == 0);
+        for (SimProfileEntity s : sims) {
             db.simProfileDao().insertOrUpdate(s);
         }
     }
 
     public static String mapCarrierToCode(String raw) {
-        if (raw == null) return "VI";
+        if (raw == null || raw.trim().isEmpty()) return "UNKNOWN";
         String lower = raw.toLowerCase();
         if (lower.contains("jio") || lower.contains("reliance")) {
             return "JIO";
@@ -264,16 +312,49 @@ public class SimDetectorManager {
             return "AIRTEL";
         } else if (lower.contains("bsnl") || lower.contains("cellone")) {
             return "BSNL";
-        } else if (lower.contains("vi") || lower.contains("vodafone") || lower.contains("idea")) {
+        } else if (lower.contains("vi ") || lower.equals("vi") || lower.contains("vodafone") || lower.contains("idea")) {
             return "VI";
         }
-        return "VI";
+        return "UNKNOWN";
+    }
+
+    public static String mapMccMncToOperator(String mccMnc) {
+        if (mccMnc == null || mccMnc.length() < 5) return "UNKNOWN";
+        if (mccMnc.startsWith("4058") && mccMnc.compareTo("405840") >= 0 && mccMnc.compareTo("405874") <= 0) {
+            return "JIO";
+        }
+        if (mccMnc.startsWith("404")) {
+            String mnc = mccMnc.substring(3);
+            if (mnc.equals("02") || mnc.equals("03") || mnc.equals("10") || mnc.equals("40")
+                    || mnc.equals("45") || mnc.equals("49") || mnc.equals("90") || mnc.equals("92")
+                    || mnc.equals("93") || mnc.equals("94") || mnc.equals("95") || mnc.equals("96")
+                    || mnc.equals("97") || mnc.equals("98")) {
+                return "AIRTEL";
+            }
+            if (mnc.equals("04") || mnc.equals("05") || mnc.equals("11") || mnc.equals("12")
+                    || mnc.equals("13") || mnc.equals("14") || mnc.equals("15") || mnc.equals("19")
+                    || mnc.equals("20") || mnc.equals("22") || mnc.equals("24") || mnc.equals("27")
+                    || mnc.equals("30") || mnc.equals("43") || mnc.equals("46") || mnc.equals("56")
+                    || mnc.equals("78") || mnc.equals("84") || mnc.equals("86")) {
+                return "VI";
+            }
+            if (mnc.equals("34") || mnc.equals("38") || mnc.equals("51") || mnc.equals("53")
+                    || mnc.equals("54") || mnc.equals("55") || mnc.equals("57") || mnc.equals("58")
+                    || mnc.equals("59") || mnc.equals("62") || mnc.equals("64") || mnc.equals("66")
+                    || mnc.equals("71") || mnc.equals("72") || mnc.equals("73") || mnc.equals("74")
+                    || mnc.equals("75") || mnc.equals("76") || mnc.equals("77") || mnc.equals("80")
+                    || mnc.equals("81")) {
+                return "BSNL";
+            }
+        }
+        return "UNKNOWN";
     }
 
     public static String mapCarrierToFullName(String code) {
         if ("JIO".equalsIgnoreCase(code)) return "Reliance Jio";
         if ("AIRTEL".equalsIgnoreCase(code)) return "Bharti Airtel";
         if ("BSNL".equalsIgnoreCase(code)) return "BSNL";
-        return "Vodafone Idea (Vi)";
+        if ("VI".equalsIgnoreCase(code)) return "Vodafone Idea (Vi)";
+        return "Unknown Operator";
     }
 }

@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * PlanFilterEngine applies hard and soft constraint filtering across
+ * PlanFilterEngine applies deterministic hard constraint filtering across
  * telecom recharge plans based on user preferences.
  */
 public class PlanFilterEngine {
@@ -37,10 +37,18 @@ public class PlanFilterEngine {
                 continue;
             }
 
-            // 4. Data Allowance Requirements (mandatory criteria)
+            // 4. Data Allowance Requirements (strict criteria)
             if (pref.dataAllowance != null && pref.dataAllowance != RechargePreference.DataAllowance.ANY) {
                 if (pref.dataAllowance == RechargePreference.DataAllowance.VALIDITY_ONLY) {
-                    // For validity only, daily data is not required, plans without daily data or with low per-day cost qualify
+                    // Validity-focused plans have no daily data quota or are explicitly categorized VALIDITY_ONLY
+                    boolean isValidityCat = "VALIDITY_ONLY".equalsIgnoreCase(plan.planCategory);
+                    if (!isValidityCat && plan.dailyDataGb > 0.0) {
+                        continue;
+                    }
+                } else if (pref.dataAllowance == RechargePreference.DataAllowance.DAILY_DATA) {
+                    if (plan.dailyDataGb <= 0.0) continue;
+                } else if (pref.dataAllowance == RechargePreference.DataAllowance.MB_500_DAY) {
+                    if (plan.dailyDataGb < 0.5) continue;
                 } else if (pref.dataAllowance == RechargePreference.DataAllowance.GB_1_DAY) {
                     if (plan.dailyDataGb < 1.0) continue;
                 } else if (pref.dataAllowance == RechargePreference.DataAllowance.GB_1_5_DAY) {
@@ -51,6 +59,10 @@ public class PlanFilterEngine {
                     if (plan.dailyDataGb < 2.5) continue;
                 } else if (pref.dataAllowance == RechargePreference.DataAllowance.GB_3_DAY) {
                     if (plan.dailyDataGb < 3.0) continue;
+                } else if (pref.dataAllowance == RechargePreference.DataAllowance.UNLIMITED_DATA) {
+                    boolean has5gOrUnlimited = "UNLIMITED".equalsIgnoreCase(plan.planCategory)
+                            || (plan.ottBenefits != null && plan.ottBenefits.toLowerCase().contains("5g"));
+                    if (!has5gOrUnlimited && plan.dailyDataGb < 2.0) continue;
                 }
             }
 
