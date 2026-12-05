@@ -1,19 +1,23 @@
 package com.bestrecharge.app.inspection;
 
-import android.accessibilityservice.AccessibilityService;
-
-import com.bestrecharge.app.data.local.entities.OfferEntity;
-import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
-
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * BsnlInspectionAdapter coordinates guided inspection of the BSNL self-care app (in.co.bsnl).
+ * BsnlInspectionAdapter coordinates multi-tab, deep-scroll inspection of the
+ * BSNL Selfcare Android application (in.co.bsnl).
  */
-public class BsnlInspectionAdapter implements ProviderNavigationWorkflow {
+public class BsnlInspectionAdapter extends BaseProviderInspectionWorkflow {
 
     public static final String PKG_BSNL = "in.co.bsnl";
-    private boolean completed = false;
+
+    private static final List<String> PLAN_TABS = Arrays.asList(
+            "pv", "stv", "data", "topup", "voice", "annual", "unlimited"
+    );
+
+    private static final List<String> OFFER_TABS = Arrays.asList(
+            "offers", "discounts", "coupons", "upi"
+    );
 
     @Override
     public String getProviderCode() {
@@ -26,38 +30,17 @@ public class BsnlInspectionAdapter implements ProviderNavigationWorkflow {
     }
 
     @Override
-    public void reset() {
-        completed = false;
+    protected String getDisplayName() {
+        return "BSNL Selfcare";
     }
 
     @Override
-    public boolean onScreenChanged(
-            AccessibilityService service,
-            ProviderInspectionSession session,
-            AccessibilityNodeExtractor.ScreenSnapshot snapshot
-    ) {
-        if (service == null || session == null || snapshot == null) return false;
+    protected List<String> getPlanTabs() {
+        return PLAN_TABS;
+    }
 
-        if (snapshot.isSensitiveAuthScreen) {
-            InspectionStateManager.getInstance().markSensitiveScreenPaused(session, snapshot.sensitiveReason);
-            return true;
-        }
-
-        if (!completed) {
-            InspectionStateManager.getInstance().updateStage(session,
-                    ProviderInspectionSession.Status.EXTRACTING,
-                    "Reading BSNL official tariffs...", 50);
-
-            List<RechargePlanEntity> plans = ScreenContentParser.extractPlans(snapshot, "BSNL");
-            List<OfferEntity> offers = ScreenContentParser.extractOffers(snapshot, "BSNL");
-
-            if (!plans.isEmpty() || !offers.isEmpty()) {
-                OfferExtractionCoordinator.saveInspectedData(service, session, plans, offers, null);
-                completed = true;
-                InspectionStateManager.getInstance().markCompleted(session);
-                return true;
-            }
-        }
-        return false;
+    @Override
+    protected List<String> getOfferTabs() {
+        return OFFER_TABS;
     }
 }

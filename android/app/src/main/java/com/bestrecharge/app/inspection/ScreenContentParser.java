@@ -5,6 +5,7 @@ import android.util.Log;
 
 import com.bestrecharge.app.data.local.entities.OfferEntity;
 import com.bestrecharge.app.data.local.entities.RechargePlanEntity;
+import com.bestrecharge.app.engine.CurrencyMath;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -117,7 +118,7 @@ public class ScreenContentParser {
                                 planCategory,
                                 descBuilder.toString(),
                                 "Live Inspection",
-                                "2026-11-06",
+                                CurrencyMath.todayIsoDate(),
                                 true
                         );
                         plans.add(plan);
@@ -270,7 +271,7 @@ public class ScreenContentParser {
                         code,
                         operatorCode,
                         true,
-                        "2026-11-30",
+                        CurrencyMath.defaultActiveExpiryDate(),
                         cardText,
                         "EXTRACTED",
                         "NONE",
@@ -317,7 +318,7 @@ public class ScreenContentParser {
                             operatorCode + " App",
                             operatorCode,
                             true,
-                            "2026-11-30",
+                            CurrencyMath.defaultActiveExpiryDate(),
                             cardText,
                             "EXTRACTED",
                             "NONE",
@@ -391,7 +392,7 @@ public class ScreenContentParser {
                 provider + (category.equals("BANK_CARD") ? " Card/NetBanking" : " UPI"),
                 operatorCode,
                 true,
-                "2026-11-30",
+                CurrencyMath.defaultActiveExpiryDate(),
                 text,
                 "EXTRACTED",
                 "NONE",
@@ -429,7 +430,7 @@ public class ScreenContentParser {
                             code,
                             operatorCode,
                             true,
-                            "2026-11-30",
+                            CurrencyMath.defaultActiveExpiryDate(),
                             text,
                             "EXTRACTED",
                             "NONE",

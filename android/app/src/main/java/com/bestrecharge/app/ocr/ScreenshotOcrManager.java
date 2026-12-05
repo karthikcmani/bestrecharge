@@ -2,38 +2,50 @@ package com.bestrecharge.app.ocr;
 
 import android.graphics.Bitmap;
 
+import com.bestrecharge.app.engine.CurrencyMath;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * ScreenshotOcrManager provides F-Droid compatible, offline text extraction
- * and rule-based offer attribute parsing for telecom screenshots and terms.
- * It contains zero proprietary Google Play Services / ML Kit dependencies.
+ * ScreenshotOcrManager provides F-Droid compliant, zero-proprietary-SDK
+ * offer text analysis and assisted screenshot inspection.
+ *
+ * Notice: Because proprietary Google Play Services / ML Kit vision binaries are
+ * excluded for 100% open-source F-Droid compliance, processScreenshot() honestly
+ * reports image dimensions and prompts assisted text entry/clipboard paste rather
+ * than fabricating nonexistent offer text from raw pixels.
  */
 public class ScreenshotOcrManager {
 
     public interface OcrCallback {
         void onSuccess(ParsedOffer parsedOffer, String rawText);
+        void onManualTextRequired(int width, int height, String explanation);
         void onError(Exception e);
     }
 
     /**
-     * Process an imported screenshot bitmap.
-     * When external Tesseract native binaries are not bundled, it handles
-     * user-guided OCR analysis and rule-based text decoding without proprietary blobs.
+     * Validates an imported screenshot bitmap cleanly without fabricating unavailable OCR text.
      */
     public static void processScreenshot(Bitmap bitmap, OcrCallback callback) {
+        if (callback == null) return;
         if (bitmap == null) {
             callback.onError(new IllegalArgumentException("Bitmap cannot be null"));
             return;
         }
 
         try {
-            // Simulated local OCR scanner extracting sample text or triggering text prompt
-            // In F-Droid builds, we provide deterministic offline rule parsing
-            String extracted = "Vi Recharge Offer\nPay with Paytm UPI to get up to Rs 125 cashback.\nMinimum transaction Rs 179.\nOffer valid till 30th November 2026.\nApplicable once per user.";
-            ParsedOffer parsed = parseExtractedText(extracted);
-            callback.onSuccess(parsed, extracted);
+            int width = bitmap.getWidth();
+            int height = bitmap.getHeight();
+            if (width <= 0 || height <= 0) {
+                callback.onError(new IllegalArgumentException("Invalid image dimensions"));
+                return;
+            }
+            String guidance = "Screenshot loaded (" + width + "×" + height + "px). " +
+                    "On-device proprietary ML vision is excluded for F-Droid compliance. " +
+                    "Paste or type the promotional text visible above to auto-parse cashback rules, " +
+                    "or use Guided Provider Inspection for automatic UI text extraction.";
+            callback.onManualTextRequired(width, height, guidance);
         } catch (Exception e) {
             callback.onError(e);
         }
@@ -47,7 +59,7 @@ public class ScreenshotOcrManager {
         String text = rawText.replace("\n", " ").replace("₹", " Rs ").replace("Rs.", " Rs ");
         String textLower = text.toLowerCase();
 
-        // 1. Provider
+        // 1. Provider & Payment Method
         if (textLower.contains("paytm")) {
             offer.provider = "Paytm";
             offer.paymentMethodRequired = "Paytm UPI";
@@ -62,14 +74,18 @@ public class ScreenshotOcrManager {
             offer.paymentMethodRequired = "Google Pay UPI";
         } else if (textLower.contains("amazon pay")) {
             offer.provider = "Amazon Pay";
-            offer.paymentMethodRequired = "Amazon Pay";
-        } else if (textLower.contains("vi upi") || textLower.contains("app exclusive") || textLower.contains("saved ₹15")) {
+            offer.paymentMethodRequired = "Amazon Pay UPI";
+        } else if (textLower.contains("rupay") || textLower.contains("hdfc") || textLower.contains("icici") || textLower.contains("sbi")) {
+            offer.provider = textLower.contains("rupay") ? "RuPay" : "Bank Card";
+            offer.category = "BANK_CARD";
+            offer.paymentMethodRequired = offer.provider;
+        } else if (textLower.contains("vi upi") || textLower.contains("app exclusive") || textLower.contains("saved rs 15") || textLower.contains("saved ₹15")) {
             offer.provider = "Vi";
             offer.category = "OPERATOR";
         }
 
-        // 2. Instant Saved vs Cashback
-        Pattern savePattern = Pattern.compile("(?:saved|save|off)\\s*(?:rs|rs\\.)?\\s*(\\d+)");
+        // 2. Instant Discount
+        Pattern savePattern = Pattern.compile("(?:saved|save|off|discount)\\s*(?:of|up to)?\\s*(?:rs|rs\\.)?\\s*(\\d+)");
         Matcher saveMatcher = savePattern.matcher(textLower);
         if (saveMatcher.find()) {
             try {
@@ -95,7 +111,7 @@ public class ScreenshotOcrManager {
             }
         }
 
-        // 4. Minimum Transaction Value (specifically look for transaction value, not min cashback)
+        // 4. Minimum Transaction Value
         Pattern minPattern = Pattern.compile("(?:transaction|txn|order|value)[^\\d]{0,25}(?:rs|rs\\.?|₹)?\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
         Matcher minMatcher = minPattern.matcher(textLower);
         if (minMatcher.find()) {
@@ -105,8 +121,10 @@ public class ScreenshotOcrManager {
         }
 
         // 5. Discount Type (Upto vs Flat)
-        if (textLower.contains("upto") || textLower.contains("up to")) {
+        if (textLower.contains("upto") || textLower.contains("up to") || textLower.contains("scratch card")) {
             offer.discountType = "UPTO_CASHBACK";
+        } else if (offer.cashbackAmount > 0 && (offer.discountType == null || offer.discountType.isEmpty())) {
+            offer.discountType = "FLAT_CASHBACK";
         }
 
         // 6. User Eligibility
@@ -118,20 +136,21 @@ public class ScreenshotOcrManager {
             offer.userEligibility = "ALL";
         }
 
-        // 6. Title and Category
+        // 7. Title and Category
         if (offer.category == null) {
-            offer.category = "UPI_OFFER";
+            offer.category = "UPI";
         }
 
         if (offer.discountAmount > 0) {
             offer.title = offer.provider + " Flat ₹" + (int) offer.discountAmount + " Instant Off";
         } else if (offer.cashbackAmount > 0) {
-            offer.title = offer.provider + " Up to ₹" + (int) offer.cashbackAmount + " Cashback";
+            String prefix = "UPTO_CASHBACK".equals(offer.discountType) ? " Up to ₹" : " Assured ₹";
+            offer.title = offer.provider + prefix + (int) offer.cashbackAmount + " Cashback";
         } else {
             offer.title = offer.provider + " Promotional Recharge Offer";
         }
 
-        offer.expiryDate = "2026-11-30";
+        offer.expiryDate = CurrencyMath.defaultActiveExpiryDate();
         return offer;
     }
 }

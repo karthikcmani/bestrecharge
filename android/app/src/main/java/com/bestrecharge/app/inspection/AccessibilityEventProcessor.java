@@ -29,13 +29,22 @@ public class AccessibilityEventProcessor {
         CharSequence pkg = event.getPackageName();
         String currentPkg = pkg != null ? pkg.toString() : "";
 
-        // Security check (Section 6.3 & 14): strictly reject any package outside session allowlist
+        // Ignore transient IME soft-keyboard and BestRecharge overlay window events
+        if (currentPkg.isEmpty() || currentPkg.contains("inputmethod") || currentPkg.contains("latinime")
+                || currentPkg.equals(service.getPackageName())) {
+            return;
+        }
+
+        // Security check: strictly reject unrelated packages outside session allowlist
         if (!session.targetPackage.equals(currentPkg)) {
-            Log.d(TAG, "Unrelated package active (" + currentPkg + "). Pausing inspection.");
-            InspectionStateManager.getInstance().updateStage(session,
-                    ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN,
-                    "Inspection paused (outside " + session.providerCode + " app)",
-                    session.progressPercent);
+            Log.d(TAG, "Outside target provider package (" + currentPkg + "). Hiding overlay and pausing.");
+            InspectionOverlayManager.getInstance().hideOverlay();
+            if (session.status != ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN) {
+                InspectionStateManager.getInstance().updateStage(session,
+                        ProviderInspectionSession.Status.PAUSED_SENSITIVE_SCREEN,
+                        "Inspection paused (outside " + session.providerCode + " app)",
+                        session.progressPercent);
+            }
             return;
         }
 

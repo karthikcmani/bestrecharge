@@ -164,6 +164,7 @@ public class ProviderInspectionManager {
     }
 
     public synchronized void stopCurrentInspection(String reason) {
+        InspectionOverlayManager.getInstance().hideOverlay();
         if (currentSession != null && currentSession.isActive()) {
             InspectionStateManager.getInstance().markCancelled(currentSession);
         }

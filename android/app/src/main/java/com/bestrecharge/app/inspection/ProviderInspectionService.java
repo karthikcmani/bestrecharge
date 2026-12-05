@@ -39,12 +39,14 @@ public class ProviderInspectionService extends AccessibilityService {
     @Override
     public void onInterrupt() {
         Log.w(TAG, "ProviderInspectionService interrupted.");
+        InspectionOverlayManager.getInstance().hideOverlay();
         ProviderInspectionManager manager = ProviderInspectionManager.getInstance(getApplicationContext());
         manager.stopCurrentInspection("Accessibility service interrupted");
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
+        InspectionOverlayManager.getInstance().hideOverlay();
         runningInstance = null;
         return super.onUnbind(intent);
     }
@@ -52,6 +54,7 @@ public class ProviderInspectionService extends AccessibilityService {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        InspectionOverlayManager.getInstance().hideOverlay();
         runningInstance = null;
     }
 }
