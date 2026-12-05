@@ -235,4 +235,38 @@ public class ProviderInspectionEngineTest {
         assertTrue(confirmedSim.isUserConfirmed);
         assertTrue(confirmedSim.isManuallyEntered);
     }
+
+    @Test
+    public void testAllFourProviderAdaptersConfigured() {
+        ViInspectionAdapter vi = new ViInspectionAdapter();
+        assertEquals("VI", vi.getProviderCode());
+        assertEquals("com.mventus.selfcare.activity", vi.getTargetPackage());
+
+        JioInspectionAdapter jio = new JioInspectionAdapter();
+        assertEquals("JIO", jio.getProviderCode());
+        assertEquals("com.jio.myjio", jio.getTargetPackage());
+
+        AirtelInspectionAdapter airtel = new AirtelInspectionAdapter();
+        assertEquals("AIRTEL", airtel.getProviderCode());
+        assertEquals("com.myairtelapp", airtel.getTargetPackage());
+
+        BsnlInspectionAdapter bsnl = new BsnlInspectionAdapter();
+        assertEquals("BSNL", bsnl.getProviderCode());
+        assertEquals("in.co.bsnl", bsnl.getTargetPackage());
+    }
+
+    @Test
+    public void testSimCarrierAndMccMncMappingDoesNotFabricateUnknown() {
+        assertEquals("UNKNOWN", com.bestrecharge.app.telephony.SimDetectorManager.mapCarrierToCode("Generic Carrier"));
+        assertEquals("JIO", com.bestrecharge.app.telephony.SimDetectorManager.mapCarrierToCode("Jio 4G"));
+        assertEquals("VI", com.bestrecharge.app.telephony.SimDetectorManager.mapCarrierToCode("Vi India"));
+        assertEquals("AIRTEL", com.bestrecharge.app.telephony.SimDetectorManager.mapCarrierToCode("airtel"));
+        assertEquals("BSNL", com.bestrecharge.app.telephony.SimDetectorManager.mapCarrierToCode("BSNL Mobile"));
+
+        assertEquals("AIRTEL", com.bestrecharge.app.telephony.SimDetectorManager.mapMccMncToOperator("40410"));
+        assertEquals("VI", com.bestrecharge.app.telephony.SimDetectorManager.mapMccMncToOperator("40419"));
+        assertEquals("JIO", com.bestrecharge.app.telephony.SimDetectorManager.mapMccMncToOperator("405854"));
+        assertEquals("9847837607", com.bestrecharge.app.telephony.SimDetectorManager.sanitizeIndianMobile("+91 98478 37607"));
+        assertEquals("", com.bestrecharge.app.telephony.SimDetectorManager.sanitizeIndianMobile("0000000000"));
+    }
 }

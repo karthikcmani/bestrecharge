@@ -56,23 +56,24 @@ public class RecommendationEngineRegressionTest {
         ));
 
         sampleOffers = new ArrayList<>();
+        String activeExpiry = CurrencyMath.defaultActiveExpiryDate();
         // Vi App ₹15 discount for >= ₹299
         sampleOffers.add(new OfferEntity(
                 "vi_15", "Vi App ₹15 Off", "Vi", "OPERATOR",
                 "Instant discount", "FLAT_DISCOUNT", 15.0, 0.0, 299.0, 15.0,
-                "ALL", "ANY", "VI", true, "2026-11-30", "Terms", "VERIFIED", "NONE", true
+                "ALL", "ANY", "VI", true, activeExpiry, "Terms", "VERIFIED", "NONE", true
         ));
         // Paytm ₹125 cashback for >= ₹179
         sampleOffers.add(new OfferEntity(
                 "paytm_125", "Paytm ₹125 Assured", "Paytm", "UPI",
                 "Cashback", "FLAT_CASHBACK", 0.0, 125.0, 179.0, 125.0,
-                "INACTIVE_60_DAYS", "Paytm UPI", "ALL", true, "2026-11-30", "Terms", "VERIFIED", "NONE", true
+                "INACTIVE_60_DAYS", "Paytm UPI", "ALL", true, activeExpiry, "Terms", "VERIFIED", "NONE", true
         ));
         // BHIM up to ₹75 scratch card
         sampleOffers.add(new OfferEntity(
                 "bhim_75", "BHIM up to ₹75", "BHIM", "UPI",
                 "Scratch card", "UPTO_CASHBACK", 0.0, 75.0, 99.0, 75.0,
-                "ALL", "BHIM", "ALL", true, "2026-11-30", "Terms", "VERIFIED", "NONE", true
+                "ALL", "BHIM", "ALL", true, activeExpiry, "Terms", "VERIFIED", "NONE", true
         ));
 
         userPrefs = new UserPreferences();
@@ -419,5 +420,75 @@ public class RecommendationEngineRegressionTest {
         assertEquals("plan_179_val", result.topDeal.rechargePlan.id);
         assertEquals(179.0, result.topDeal.originalMrp, 0.01);
         assertEquals(28, result.topDeal.rechargePlan.validityDays);
+    }
+
+    @Test
+    public void test16_zeroMatchingPlans_returnsNullTopDealWithoutUnrelatedFallback() {
+        RechargePreference impossiblePref = new RechargePreference();
+        impossiblePref.operatorCode = "VI";
+        impossiblePref.maxBudget = 100.0;
+        impossiblePref.dataAllowance = RechargePreference.DataAllowance.GB_3_DAY;
+
+        RecommendationEngine.RecommendationResult result = RecommendationEngine.evaluateAndRank(
+                samplePlans, sampleOffers, userPrefs, impossiblePref
+        );
+
+        assertNotNull(result);
+        assertEquals(0, result.matchingPlansCount);
+        assertTrue(result.allRankedDeals.isEmpty());
+        org.junit.Assert.assertNull("Must not return unrelated fallback plan when zero plans match", result.topDeal);
+    }
+
+    @Test
+    public void test17_allRequiredCatalogFilters_verifyCorrectFiltering() {
+        List<RechargePlanEntity> fullCatalog = com.bestrecharge.app.BestRechargeApp.buildStandardPlanCatalog("2026-12-05");
+
+        // Under ₹100
+        RechargePreference under100 = new RechargePreference();
+        under100.operatorCode = "ALL";
+        under100.maxBudget = 100.0;
+        List<RechargePlanEntity> r100 = PlanFilterEngine.filterPlans(fullCatalog, under100);
+        assertFalse(r100.isEmpty());
+        for (RechargePlanEntity p : r100) assertTrue(p.price <= 100.0);
+
+        // Under ₹500
+        RechargePreference under500 = new RechargePreference();
+        under500.operatorCode = "ALL";
+        under500.maxBudget = 500.0;
+        List<RechargePlanEntity> r500 = PlanFilterEngine.filterPlans(fullCatalog, under500);
+        assertFalse(r500.isEmpty());
+        for (RechargePlanEntity p : r500) assertTrue(p.price <= 500.0);
+
+        // 3 GB/day
+        RechargePreference gb3 = new RechargePreference();
+        gb3.operatorCode = "ALL";
+        gb3.dataAllowance = RechargePreference.DataAllowance.GB_3_DAY;
+        List<RechargePlanEntity> r3gb = PlanFilterEngine.filterPlans(fullCatalog, gb3);
+        assertFalse(r3gb.isEmpty());
+        for (RechargePlanEntity p : r3gb) assertTrue(p.dailyDataGb >= 3.0);
+
+        // 56+ days
+        RechargePreference d56 = new RechargePreference();
+        d56.operatorCode = "ALL";
+        d56.minValidityDays = 56;
+        List<RechargePlanEntity> r56 = PlanFilterEngine.filterPlans(fullCatalog, d56);
+        assertFalse(r56.isEmpty());
+        for (RechargePlanEntity p : r56) assertTrue(p.validityDays >= 56);
+
+        // OTT included
+        RechargePreference ott = new RechargePreference();
+        ott.operatorCode = "ALL";
+        ott.ottRequired = true;
+        List<RechargePlanEntity> rOtt = PlanFilterEngine.filterPlans(fullCatalog, ott);
+        assertFalse(rOtt.isEmpty());
+        for (RechargePlanEntity p : rOtt) assertTrue(p.ottBenefits != null && !p.ottBenefits.trim().isEmpty());
+
+        // Unlimited calls
+        RechargePreference calls = new RechargePreference();
+        calls.operatorCode = "ALL";
+        calls.unlimitedCallsRequired = true;
+        List<RechargePlanEntity> rCalls = PlanFilterEngine.filterPlans(fullCatalog, calls);
+        assertFalse(rCalls.isEmpty());
+        for (RechargePlanEntity p : rCalls) assertTrue(p.voiceBenefit.toLowerCase().contains("unlimited"));
     }
 }

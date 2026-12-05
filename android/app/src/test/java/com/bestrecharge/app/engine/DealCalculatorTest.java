@@ -1,8 +1,10 @@
 package com.bestrecharge.app.engine;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import com.bestrecharge.app.data.local.entities.OfferEntity;
 
@@ -106,5 +108,58 @@ public class DealCalculatorTest {
         assertNotNull(ranked);
         assertEquals("Paytm", ranked.get(0).recommendedPaymentProvider);
         assertEquals(209.0, ranked.get(0).guaranteedEffectiveCost, 0.01);
+    }
+
+    @Test
+    public void testPaymentAppInstalledPreferenceExcludesUninstalledApp() {
+        OfferEntity paytmOffer = new OfferEntity(
+                "paytm_125", "Paytm ₹125", "Paytm", "UPI",
+                "Cashback", "FLAT_CASHBACK", 0.0, 125.0, 179.0, 125.0,
+                "ALL", "Paytm UPI", "ALL", true, CurrencyMath.defaultActiveExpiryDate(), "", "VERIFIED", "NONE", true
+        );
+        UserPreferences noPaytm = new UserPreferences();
+        noPaytm.installedPaymentApps.remove("PAYTM");
+
+        DealBreakdown res = DealCalculator.evaluateDeal(349.0, null, paytmOffer, null, noPaytm);
+        assertNull("Uninstalled Paytm app offer should not be eligible", res);
+    }
+
+    @Test
+    public void testNonStackableBankOfferDoesNotCombineWithOperatorDiscount() {
+        OfferEntity opOffer = new OfferEntity(
+                "vi_15", "Vi ₹15 Off", "Vi", "OPERATOR",
+                "Discount", "FLAT_DISCOUNT", 15.0, 0.0, 299.0, 15.0,
+                "ALL", "ANY", "VI", true, CurrencyMath.defaultActiveExpiryDate(), "", "VERIFIED", "NONE", true
+        );
+        OfferEntity rupayOffer = new OfferEntity(
+                "rupay_30", "RuPay ₹30 Off", "RuPay", "BANK_CARD",
+                "Instant", "FLAT_DISCOUNT", 30.0, 0.0, 299.0, 30.0,
+                "ALL", "RuPay Credit Card UPI", "ALL", false, CurrencyMath.defaultActiveExpiryDate(), "", "VERIFIED", "NONE", true
+        );
+
+        UserPreferences prefs = new UserPreferences();
+        prefs.hasRupayCreditCard = true;
+        prefs.installedPaymentApps.add("BANK_CARD");
+
+        List<OfferEntity> list = new ArrayList<>();
+        list.add(opOffer);
+        list.add(rupayOffer);
+
+        List<DealBreakdown> deals = DealCalculator.findBestDeals(349.0, "VI", list, prefs);
+        assertNotNull(deals);
+        for (DealBreakdown d : deals) {
+            // 15 + 30 = 45 must never be combined when isStackableWithOperator is false
+            assertTrue("Non-stackable RuPay discount must not combine with Vi discount",
+                    (d.operatorDiscount + d.appliedPaymentDiscount) <= 30.0);
+        }
+    }
+
+    @Test
+    public void testCurrencyMathDecimalPrecision() {
+        assertEquals(12.46, CurrencyMath.divPerDay(349.0, 28), 0.001);
+        assertEquals(7.46, CurrencyMath.divPerDay(209.0, 28), 0.001);
+        assertEquals(0.0, CurrencyMath.nonNegativeSub(50.0, 100.0).doubleValue(), 0.001);
+        assertTrue(CurrencyMath.isDateExpired("2026-11-30"));
+        assertFalse(CurrencyMath.isDateExpired(CurrencyMath.defaultActiveExpiryDate()));
     }
 }
